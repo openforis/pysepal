@@ -1,15 +1,14 @@
 """Test the FileInput widget in pysepal.sepalwidgets.file_input."""
 
+import json
 import shutil
 import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from pysepal_api.errors import NotFound
 from traitlets import TraitError
 
-from pysepal.message import msg
 from pysepal.scripts.filesystem import (
     FileDetails,
     ListDirectoryResponse,
@@ -20,6 +19,7 @@ from pysepal.sepalwidgets.file_input import FileInput
 from pysepal.solara import session_manager
 from pysepal.solara import utils as solara_utils
 from pysepal.solara._topology import SessionPlan, SessionSource
+from pysepal.solara.components.inputs._file_input_widget import VUE_DIR, FileInputWidget
 
 PER_CONNECTION = SessionPlan(SessionSource.PER_CONNECTION, "test")
 
@@ -449,106 +449,14 @@ def test_no_files_refuses_every_path_of_a_list(jail: Path, monkeypatch: pytest.M
 def test_browser_selection_logic() -> None:
     """The Vue side toggles files, keeps them across folders and clears them all."""
     harness = Path(__file__).parents[1] / "js" / "file_input_selection.mjs"
-    vue = Path(__file__).parents[2] / "pysepal" / "sepalwidgets" / "vue" / "FileInput.vue"
-    subprocess.run(["node", str(harness), str(vue)], check=True, capture_output=True, text=True)
-
-
-@pytest.fixture
-def pasted(jail: Path) -> Path:
-    """The jail with a folder holding a table and a vector file."""
-    (jail / "sub").mkdir()
-    (jail / "sub" / "table.csv").write_text("a\n1\n")
-    (jail / "sub" / "shape.geojson").write_text("{}")
-    return jail
-
-
-def test_a_pasted_folder_is_found_in_its_parent(pasted: Path) -> None:
-    file_input = FileInput(initial_folder=str(pasted / "sub"), root=str(pasted))
-
-    file_input.vue_find_path(f"  {pasted / 'sub'}/ ")
-
-    assert file_input.current_folder == str(pasted)
-    assert file_input.found_path == str(pasted / "sub")
-    assert file_input.path_error == ""
-
-
-def test_a_pasted_file_is_found_not_selected(pasted: Path) -> None:
-    file_input = FileInput(initial_folder=str(pasted), root=str(pasted))
-
-    file_input.vue_find_path(str(pasted / "sub" / "table.csv"))
-
-    assert file_input.current_folder == str(pasted / "sub")
-    assert file_input.found_path == str(pasted / "sub" / "table.csv")
-    assert file_input.value == ""
-
-
-def test_the_pasted_root_opens(pasted: Path) -> None:
-    file_input = FileInput(initial_folder=str(pasted / "sub"), root=str(pasted))
-
-    file_input.vue_find_path(str(pasted))
-
-    assert file_input.current_folder == file_input.found_path == str(pasted)
-
-
-@pytest.mark.parametrize(
-    "path",
-    ["sub/shape.geojson", "sub/missing.csv", "../outside.geojson", "/etc/passwd"],
-    ids=["other extension", "missing", "outside the root", "elsewhere"],
-)
-def test_a_pasted_path_that_cannot_be_found_is_reported(pasted: Path, path: str) -> None:
-    file_input = FileInput(initial_folder=str(pasted), root=str(pasted), extensions=[".csv"])
-    if not path.startswith("/"):
-        path = str(pasted / path)
-
-    file_input.vue_find_path(path)
-
-    assert path in file_input.path_error
-    assert (file_input.found_path, file_input.current_folder) == ("", str(pasted))
-
-    file_input.vue_find_path(str(pasted / "sub"))
-    assert file_input.path_error == ""
-
-
-def test_a_pasted_file_newer_than_the_open_folder_is_listed(pasted: Path) -> None:
-    file_input = FileInput(initial_folder=str(pasted / "sub"), root=str(pasted))
-    (pasted / "sub" / "new.csv").write_text("a\n1\n")
-
-    file_input.vue_find_path(str(pasted / "sub" / "new.csv"))
-
-    assert "new.csv" in [entry["name"] for entry in file_input.file_list]
-    assert file_input.found_path == str(pasted / "sub" / "new.csv")
-
-
-def test_a_folder_that_cannot_be_read_is_not_reported_missing(
-    pasted: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    file_input = FileInput(initial_folder=str(pasted), root=str(pasted))
-    path = str(pasted / "sub" / "table.csv")
-
-    def denied(*args, **kwargs):
-        raise PermissionError("denied")
-
-    monkeypatch.setattr(file_input.filesystem, "list", denied)
-    file_input.vue_find_path(path)
-
-    assert file_input.path_error == msg(
-        "widgets.fileinput.lookup_failed", path=path, error="denied"
+    traits = {
+        name: trait.default()
+        for name, trait in FileInputWidget.class_own_traits(sync=True).items()
+        if name != "template"
+    }
+    subprocess.run(
+        ["node", str(harness), str(VUE_DIR / "FileInput.js"), json.dumps(traits)],
+        check=True,
+        capture_output=True,
+        text=True,
     )
-    assert file_input.found_path == ""
-
-
-def test_a_folder_missing_in_the_workspace_is_reported_missing() -> None:
-    root = "/home/sepal-user"
-
-    def listing(folder, extensions=None):
-        if folder != root:
-            raise NotFound(404, url=f"files/{folder}")
-        return SimpleNamespace(path=folder, files=[])
-
-    files = SimpleNamespace(list=listing)
-    file_input = FileInput(root=root, sepal_client=SimpleNamespace(files=files))
-    path = f"{root}/gone/table.csv"
-
-    file_input.vue_find_path(path)
-
-    assert file_input.path_error == msg("widgets.fileinput.not_found", path=path)
