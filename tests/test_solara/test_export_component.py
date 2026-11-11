@@ -4,11 +4,12 @@ import asyncio
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
-import pytest
 import solara
 
+from pysepal._vuetify import IPYVUETIFY_V3
 from pysepal.scripts import gee_interface as gee_interface_module
 from pysepal.scripts.gee_interface import _resolve_create_folder_paths
+from pysepal.solara.components import export_hook as export_hook_module
 from pysepal.solara.components.export import (
     DEFAULT_TABLE_FILE_FORMAT,
     ExportLauncher,
@@ -27,23 +28,21 @@ from pysepal.solara.components.export import (
     submit_export_request,
     validate_asset_id_under_root,
 )
-from pysepal.solara.components.export import hook as export_hook_module
-from pysepal.solara.components.export import sources as export_sources
-from pysepal.solara.components.export.dialog import (
+from pysepal.solara.components.export_dialog import (
     BandSelectorField,
     ExportDialog,
     ImageScaleField,
     _validation_message,
 )
-from pysepal.solara.components.export.hook import use_export_dialog
-from pysepal.solara.components.export.prepare import select_bands
-from pysepal.solara.components.export.sources import (
+from pysepal.solara.components.export_engine import _apply_band_selection
+from pysepal.solara.components.export_hook import (
     available_bands_for,
     default_bands_for,
     discover_image_bands,
     get_active_source,
     normalize_band_selection,
     resolved_default_bands,
+    use_export_dialog,
 )
 
 
@@ -71,6 +70,15 @@ class _FakeImageCollection:
         return None
 
 
+_WHITE_TEXT_CLASS = "text-white" if IPYVUETIFY_V3 else "white--text"
+
+
+def _walk(widget):
+    yield widget
+    for child in getattr(widget, "children", ()) or ():
+        yield from _walk(child)
+
+
 def _render(factory, *args, **kwargs):
     """Render a Solara widget with a running event loop so ``use_task`` can schedule."""
 
@@ -88,7 +96,6 @@ def _render_preselected_dialog(
     force_asset_root=None,
     force_asset_id=None,
     gee_interface=None,
-    sepal_client=None,
 ):
     """Render ``ExportDialog`` with a source preselected and the dialog open.
 
@@ -115,7 +122,6 @@ def _render_preselected_dialog(
             sources=[source],
             gee_interface=gee_interface or MagicMock(),
             drive_interface=MagicMock(),
-            sepal_client=sepal_client,
         )
 
         def _preselect():
@@ -441,7 +447,8 @@ def test_export_launcher_renders_destination_as_radio_group():
     ]
 
     assert radio_groups
-    assert any(getattr(widget, "row", False) for widget in radio_groups)
+    row_prop = "inline" if IPYVUETIFY_V3 else "row"
+    assert any(getattr(widget, row_prop, False) for widget in radio_groups)
     assert not selects
 
 
@@ -508,7 +515,10 @@ def test_export_launcher_supports_small_block_button_convention():
     ]
 
     assert launcher_buttons
-    assert any(getattr(widget, "small", False) for widget in launcher_buttons)
+    if IPYVUETIFY_V3:
+        assert any(getattr(widget, "size", None) == "small" for widget in launcher_buttons)
+    else:
+        assert any(getattr(widget, "small", False) for widget in launcher_buttons)
 
 
 class _FakeGeeInterface:
@@ -620,7 +630,7 @@ def test_submit_export_request_embeds_vis_params_on_image_for_gee_asset(monkeypa
         return styled_image
 
     monkeypatch.setattr(
-        "pysepal.solara.components.export.prepare.set_viz_params",
+        "pysepal.solara.components.export_engine.set_viz_params",
         fake_set_viz_params,
     )
 
@@ -668,7 +678,7 @@ def test_submit_export_request_skips_viz_embed_when_vis_params_missing(monkeypat
         return image
 
     monkeypatch.setattr(
-        "pysepal.solara.components.export.prepare.set_viz_params",
+        "pysepal.solara.components.export_engine.set_viz_params",
         fake_set_viz_params,
     )
 
@@ -874,7 +884,7 @@ def test_resolve_gee_asset_conflict_short_circuits_when_target_not_gee():
     gee_interface = _ConflictProbeGeeInterface(existing_asset={"id": "ignored"})
 
     conflict, path = asyncio.run(
-        export_sources.resolve_gee_asset_conflict(
+        export_hook_module._resolve_gee_asset_conflict(
             target="drive",
             has_active_source=True,
             asset_id="projects/demo/assets/reports/my_export",
@@ -893,7 +903,7 @@ def test_resolve_gee_asset_conflict_short_circuits_when_asset_id_empty():
     gee_interface = _ConflictProbeGeeInterface(existing_asset={"id": "ignored"})
 
     conflict, path = asyncio.run(
-        export_sources.resolve_gee_asset_conflict(
+        export_hook_module._resolve_gee_asset_conflict(
             target="gee",
             has_active_source=True,
             asset_id="   ",
@@ -911,7 +921,7 @@ def test_resolve_gee_asset_conflict_short_circuits_when_no_active_source():
     gee_interface = _ConflictProbeGeeInterface(existing_asset={"id": "ignored"})
 
     conflict, path = asyncio.run(
-        export_sources.resolve_gee_asset_conflict(
+        export_hook_module._resolve_gee_asset_conflict(
             target="gee",
             has_active_source=False,
             asset_id="projects/demo/assets/reports/my_export",
@@ -929,7 +939,7 @@ def test_resolve_gee_asset_conflict_returns_no_conflict_when_asset_absent():
     gee_interface = _ConflictProbeGeeInterface(existing_asset=None)
 
     conflict, path = asyncio.run(
-        export_sources.resolve_gee_asset_conflict(
+        export_hook_module._resolve_gee_asset_conflict(
             target="gee",
             has_active_source=True,
             asset_id="projects/demo/assets/reports/my_export",
@@ -949,7 +959,7 @@ def test_resolve_gee_asset_conflict_flags_conflict_when_asset_exists():
     )
 
     conflict, path = asyncio.run(
-        export_sources.resolve_gee_asset_conflict(
+        export_hook_module._resolve_gee_asset_conflict(
             target="gee",
             has_active_source=True,
             asset_id="projects/demo/assets/reports/My_export",
@@ -967,7 +977,7 @@ def test_resolve_gee_asset_conflict_swallows_lookup_errors():
     gee_interface = _ConflictProbeGeeInterface(raises=RuntimeError("transient network blip"))
 
     conflict, path = asyncio.run(
-        export_sources.resolve_gee_asset_conflict(
+        export_hook_module._resolve_gee_asset_conflict(
             target="gee",
             has_active_source=True,
             asset_id="projects/demo/assets/reports/my_export",
@@ -986,7 +996,7 @@ def test_build_default_gee_asset_id_uses_asset_root_and_module_folder():
     resolved = ResolvedExport(ee_object=_FakeTable(), default_name="My export")
     sepal_client = SimpleNamespace(module_name="aoi_all_methods")
 
-    asset_id = export_sources.build_default_gee_asset_id(
+    asset_id = export_hook_module._build_default_gee_asset_id(
         "projects/demo/assets",
         resolved,
         sepal_client,
@@ -1002,7 +1012,7 @@ def test_build_default_gee_asset_id_respects_absolute_resolved_folder():
         gee_folder="projects/other/assets/exports/2026",
     )
 
-    asset_id = export_sources.build_default_gee_asset_id(
+    asset_id = export_hook_module._build_default_gee_asset_id(
         "projects/demo/assets",
         resolved,
         None,
@@ -1014,7 +1024,7 @@ def test_build_default_gee_asset_id_respects_absolute_resolved_folder():
 def test_build_default_gee_asset_id_returns_empty_until_asset_root_loads():
     resolved = ResolvedExport(ee_object=_FakeTable(), default_name="data")
 
-    asset_id = export_sources.build_default_gee_asset_id(
+    asset_id = export_hook_module._build_default_gee_asset_id(
         "projects/{project}/assets",
         resolved,
         None,
@@ -1160,7 +1170,7 @@ def test_export_dialog_shows_bottom_validation_when_asset_id_outside_root():
 
 
 def test_export_dialog_renders_export_name_and_drive_folder_for_drive_target():
-    """The Drive target shows Export name + Drive folder."""
+    """Drive/SEPAL targets keep the existing Export name + Drive folder UX."""
     source = ExportSource(
         id="demo",
         label="Demo layer",
@@ -1186,95 +1196,6 @@ def test_export_dialog_renders_export_name_and_drive_folder_for_drive_target():
     assert "Export name" in labels
     assert "Google Drive folder" in labels
     assert "Asset ID" not in labels
-
-
-def _text_field_labels(element):
-    def _walk(widget):
-        yield widget
-        for child in getattr(widget, "children", ()) or ():
-            yield from _walk(child)
-
-    return [
-        getattr(widget, "label", None)
-        for widget in _walk(element)
-        if widget.__class__.__name__ == "TextField"
-    ]
-
-
-def _demo_table_source():
-    return ExportSource(
-        id="demo",
-        label="Demo layer",
-        kind="table",
-        resolve=lambda: ResolvedExport(ee_object=_FakeTable(), default_name="demo_export"),
-    )
-
-
-def test_export_dialog_hides_drive_folder_for_sepal_target():
-    """SEPAL stages workspace exports in a temporary Drive folder the user never picks."""
-    element = _render_preselected_dialog(
-        source=_demo_table_source(),
-        target="sepal",
-        sepal_client=MagicMock(module_name="demo"),
-    )
-
-    labels = _text_field_labels(element)
-    assert "Export name" in labels
-    assert "SEPAL folder" in labels
-    assert "Google Drive folder" not in labels
-
-
-@pytest.mark.parametrize(("target", "expected"), [("drive", "my-drive"), ("sepal", None)])
-def test_built_request_sends_drive_folder_only_for_drive_target(monkeypatch, target, expected):
-    captured = []
-
-    async def fake_submit(request, **_kwargs):
-        captured.append(request)
-        return ExportResult(target=target, export_kind="table", name=request.name, message="ok")
-
-    monkeypatch.setattr(export_hook_module, "submit_export_request", fake_submit)
-    source = _demo_table_source()
-
-    @solara.component
-    def _Harness():
-        controller = use_export_dialog(
-            sources=[source],
-            gee_interface=MagicMock(),
-            drive_interface=MagicMock(),
-            sepal_client=MagicMock(module_name="demo"),
-        )
-
-        def _preselect():
-            controller.selected_source_id.set(source.id)
-            controller.selected_target.set(target)
-
-        solara.use_effect(_preselect, [])
-        ready = controller.selected_source_id.value == source.id and bool(
-            controller.export_name.value
-        )
-
-        def _submit():
-            if ready and not captured:
-                # Set after the source defaults sync, as if typed on the Drive
-                # target; it must not leak into a SEPAL export.
-                controller._state.drive_folder.set("my-drive")
-                controller.submit_export()
-
-        solara.use_effect(_submit, [ready])
-        return solara.Text("driven")
-
-    async def _runner():
-        widget = _Harness.widget()
-        for _ in range(20):
-            if captured:
-                break
-            await asyncio.sleep(0)
-        return widget
-
-    asyncio.run(_runner())
-
-    assert [request.target for request in captured] == [target]
-    assert captured[0].drive_folder == expected
 
 
 class _FakeRestSession:
@@ -1329,16 +1250,16 @@ def test_source_defaults_signature_tracks_dynamic_resolved_defaults():
         table_file_format="GeoJSON",
     )
 
-    assert export_sources.defaults_signature(first, "table", None) != (
-        export_sources.defaults_signature(second, "table", None)
+    assert export_hook_module._source_defaults_signature(first, "table", None) != (
+        export_hook_module._source_defaults_signature(second, "table", None)
     )
 
 
 def test_default_gee_folder_prefers_module_name():
     sepal_client = SimpleNamespace(module_name="aoi_all_methods")
 
-    assert export_sources.default_gee_folder(sepal_client) == "aoi_all_methods"
-    assert export_sources.default_gee_folder(None) == "pysepal_exports"
+    assert export_hook_module._default_gee_folder(sepal_client) == "aoi_all_methods"
+    assert export_hook_module._default_gee_folder(None) == "pysepal_exports"
 
 
 # ---------------------------------------------------------------------------
@@ -1511,7 +1432,7 @@ def test_switching_source_does_not_leak_band_selection():
     assert state.bands_dirty.value is False
 
 
-def test_select_bands_subsets_image_when_selectors_set():
+def test_apply_band_selection_subsets_image_when_selectors_set():
     original = _FakeImage()
     request = ExportRequest(
         ee_object=original,
@@ -1520,13 +1441,13 @@ def test_select_bands_subsets_image_when_selectors_set():
         name="demo",
         selectors=("B4", "B3"),
     )
-    result = select_bands(original, request)
+    result = _apply_band_selection(original, request)
     assert isinstance(result, _FakeImage)
     assert result.selected_bands == ("B4", "B3")
     assert result is not original
 
 
-def test_select_bands_passthrough_for_tables():
+def test_apply_band_selection_passthrough_for_tables():
     """Tables thread selectors directly to the EE export call — no image.select()."""
     table = _FakeTable()
     request = ExportRequest(
@@ -1536,10 +1457,10 @@ def test_select_bands_passthrough_for_tables():
         name="demo",
         selectors=("ADM0_NAME",),
     )
-    assert select_bands(table, request) is table
+    assert _apply_band_selection(table, request) is table
 
 
-def test_select_bands_passthrough_when_no_selectors():
+def test_apply_band_selection_passthrough_when_no_selectors():
     image = _FakeImage()
     request = ExportRequest(
         ee_object=image,
@@ -1548,7 +1469,7 @@ def test_select_bands_passthrough_when_no_selectors():
         name="demo",
         selectors=None,
     )
-    assert select_bands(image, request) is image
+    assert _apply_band_selection(image, request) is image
 
 
 def test_submit_export_request_applies_band_selection_to_image_for_gee_asset():
@@ -1591,7 +1512,7 @@ def test_submit_export_request_applies_band_selection_after_viz_embed(monkeypatc
         return styled_image
 
     monkeypatch.setattr(
-        "pysepal.solara.components.export.prepare.set_viz_params",
+        "pysepal.solara.components.export_engine.set_viz_params",
         fake_set_viz_params,
     )
 
@@ -1699,9 +1620,10 @@ def test_band_selector_field_fills_selected_buttons_with_secondary():
     assert color_by_label.get("B3") in ("", None)
     # Selected labels are forced white so they read on the secondary fill;
     # unselected inherit the theme text colour.
-    assert "white--text" in class_by_label.get("B4", "")
-    assert "white--text" in class_by_label.get("B2", "")
-    assert "white--text" not in class_by_label.get("B3", "")
+    white = _WHITE_TEXT_CLASS
+    assert white in class_by_label.get("B4", "")
+    assert white in class_by_label.get("B2", "")
+    assert white not in class_by_label.get("B3", "")
 
 
 def test_image_scale_field_styles_selected_preset_like_bands():
@@ -1730,7 +1652,7 @@ def test_image_scale_field_styles_selected_preset_like_bands():
 
     # Scale defaults to 30 → that preset is filled secondary with a white label.
     assert color_by_label.get("30") == "secondary"
-    assert "white--text" in class_by_label.get("30", "")
+    assert _WHITE_TEXT_CLASS in class_by_label.get("30", "")
     # A non-selected preset stays neutral.
     assert color_by_label.get("10") in ("", None)
 
@@ -1992,7 +1914,7 @@ def _counting_source(source_id, calls, *, value=None, error=None):
     return ExportSource(id=source_id, label=source_id.upper(), kind="image", resolve=_resolve)
 
 
-def _drive_dialog(build_sources, scenario, *, gee_interface=None, **hook_kwargs):
+def _drive_dialog(build_sources, scenario, *, gee_interface=None):
     """Mount the hook + dialog, then run ``scenario(captured)`` against the live render.
 
     ``build_sources(inputs)`` runs on every render with the harness's ``inputs``
@@ -2010,7 +1932,6 @@ def _drive_dialog(build_sources, scenario, *, gee_interface=None, **hook_kwargs)
             sources=build_sources(inputs.value),
             gee_interface=gee_interface or MagicMock(),
             drive_interface=MagicMock(),
-            **hook_kwargs,
         )
         captured.update(controller=controller, inputs=inputs, rerender=rerender)
         solara.Text(str(rerender.value))
@@ -2159,19 +2080,141 @@ def test_band_discovery_runs_again_when_the_dialog_reopens_on_the_same_source():
     assert len(gee.calls) == 2
 
 
-def test_taskmanager_backend_without_a_sepal_client_names_the_missing_client():
-    source = _counting_source("a", [])
-    seen = {}
+def _grouped_sources():
+    def _image():
+        return ResolvedExport(ee_object=_FakeImage(), default_name="img")
 
-    def _scenario(captured):
-        controller = captured["controller"]
-        controller.open_dialog()
-        controller.selected_source_id.set("a")
-        captured["controller"].export_name.set("demo")
-        captured["controller"].submit_export()
-        seen["message"] = captured["controller"]._state.inline_message.value
+    def _table():
+        return ResolvedExport(ee_object=_FakeTable(), default_name="tbl")
 
-    _drive_dialog(lambda _inputs: [source], _scenario, backend="taskmanager")
+    return [
+        ExportSource(id="img", label="Image", kind="image", resolve=_image),
+        ExportSource(id="off", label="Disabled", kind="image", resolve=_image, disabled=True),
+        ExportSource(id="tbl", label="Table", kind="table", resolve=_table),
+    ]
 
-    assert "SepalClient" in seen["message"]
-    assert "@with_sepal_sessions" in seen["message"]
+
+def _select_labelled(element, label):
+    return next(
+        widget
+        for widget in _walk(element)
+        if widget.__class__.__name__ == "Select" and getattr(widget, "label", None) == label
+    )
+
+
+def test_source_select_items_reach_the_widget_in_the_installed_shape():
+    element = _render(
+        ExportLauncher.widget,
+        sources=_grouped_sources(),
+        gee_interface=MagicMock(),
+        drive_interface=MagicMock(),
+    )
+    items = _select_labelled(element, "Asset").items
+
+    if IPYVUETIFY_V3:
+        assert items == [
+            {"type": "subheader", "title": "Images"},
+            {"title": "Image", "value": "img"},
+            {"title": "Disabled", "value": "off", "props": {"disabled": True}},
+            {"type": "divider"},
+            {"type": "subheader", "title": "Feature collections"},
+            {"title": "Table", "value": "tbl"},
+        ]
+    else:
+        assert items == [
+            {"header": "Images"},
+            {"text": "Image", "value": "img", "disabled": False},
+            {"text": "Disabled", "value": "off", "disabled": True},
+            {"divider": True},
+            {"header": "Feature collections"},
+            {"text": "Table", "value": "tbl", "disabled": False},
+        ]
+
+
+def test_source_select_shows_its_placeholder_before_a_pick():
+    element = _render(
+        ExportLauncher.widget,
+        sources=_grouped_sources(),
+        gee_interface=MagicMock(),
+        drive_interface=MagicMock(),
+    )
+    select = _select_labelled(element, "Asset")
+
+    # Vuetify 3 treats "" as a picked value and would hide the placeholder.
+    assert select.v_model is None
+    assert select.placeholder == "Select asset"
+    if IPYVUETIFY_V3:
+        assert select.persistent_placeholder is True
+
+
+def test_table_format_select_items_reach_the_widget_in_the_installed_shape():
+    source = ExportSource(
+        id="table",
+        label="Table",
+        kind="table",
+        resolve=lambda: ResolvedExport(ee_object=_FakeTable(), default_name="tbl"),
+    )
+    element = _render_preselected_dialog(source=source, target="drive")
+    items = _select_labelled(element, "Table file format").items
+
+    label_key = "title" if IPYVUETIFY_V3 else "text"
+    assert [item[label_key] for item in items] == ["CSV", "GeoJSON", "Shapefile", "KML", "KMZ"]
+    assert [item["value"] for item in items] == ["CSV", "GEO_JSON", "SHP", "KML", "KMZ"]
+
+
+def test_band_toggle_buttons_carry_their_index_as_value():
+    """The group's v_model holds child indices, so each button's value is its index."""
+    selected = solara.reactive(("B3",))
+    element = _render(
+        BandSelectorField.widget,
+        available=("B4", "B3", "B2"),
+        selected=selected,
+        dirty=solara.reactive(False),
+        export_kind="image",
+    )
+    toggle = next(w for w in _walk(element) if w.__class__.__name__ == "BtnToggle")
+
+    assert toggle.v_model == [1]
+    assert [button.value for button in toggle.children] == [0, 1, 2]
+
+
+def test_scale_toggle_buttons_carry_their_index_as_value():
+    element = _render(ImageScaleField.widget, scale=solara.reactive(30))
+    toggle = next(w for w in _walk(element) if w.__class__.__name__ == "BtnToggle")
+
+    assert toggle.v_model == 3
+    assert [button.value for button in toggle.children] == [0, 1, 2, 3, 4, 5]
+
+
+def test_export_dialog_fields_use_the_installed_vuetify_props():
+    source = ExportSource(
+        id="image-bands",
+        label="Image with bands",
+        kind="image",
+        resolve=lambda: ResolvedExport(
+            ee_object=_FakeImage(), default_name="demo_image", bands=("B4", "B3")
+        ),
+    )
+    element = _render_preselected_dialog(source=source, target="drive")
+    widgets = list(_walk(element))
+    fields = [w for w in widgets if w.__class__.__name__ in ("TextField", "Select")]
+    toggles = [w for w in widgets if w.__class__.__name__ == "BtnToggle"]
+    toggle_buttons = [button for toggle in toggles for button in toggle.children]
+    radio_group = next(w for w in widgets if w.__class__.__name__ == "RadioGroup")
+    close_button = next(
+        w for w in widgets if w.__class__.__name__ == "Btn" and "Close" in (w.children or [])
+    )
+
+    assert fields and len(toggles) == 2 and toggle_buttons
+    if IPYVUETIFY_V3:
+        assert all(f.density == "compact" and f.variant == "underlined" for f in fields)
+        assert all(t.density == "compact" for t in toggles)
+        assert all(b.size == "small" and b.variant == "flat" for b in toggle_buttons)
+        assert radio_group.inline is True
+        assert close_button.size == "small"
+    else:
+        assert all(f.dense is True for f in fields)
+        assert all(t.dense is True for t in toggles)
+        assert all(b.small is True and b.depressed is True for b in toggle_buttons)
+        assert radio_group.row is True and radio_group.mandatory is True
+        assert close_button.small is True
