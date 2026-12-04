@@ -36,7 +36,7 @@ JS_DIR: Path = Path(__file__).parent / "js"
 TYPES: Tuple[str, ...] = (
     "info",
     "primary",
-    "primary_contarst",
+    "primary_contrast",
     "secondary",
     "secondary_contrast",
     "accent",
