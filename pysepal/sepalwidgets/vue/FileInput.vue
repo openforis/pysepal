@@ -149,11 +149,11 @@
       :error-messages="getErrorMessages"
     >
       <template v-slot:append>
-        <v-btn v-if="clearable" icon color="primary" @click.stop="reset">
-          <v-icon>fa-solid fa-times</v-icon>
+        <v-btn v-if="clearable" icon small color="primary" @click.stop="reset">
+          <v-icon small>fa-solid fa-times</v-icon>
         </v-btn>
-        <v-btn icon color="primary" @click.stop="reloadFiles">
-          <v-icon>fa-solid fa-sync-alt</v-icon>
+        <v-btn icon small color="primary" @click.stop="reloadFiles">
+          <v-icon small>fa-solid fa-sync-alt</v-icon>
         </v-btn>
       </template>
     </v-text-field>
@@ -188,21 +188,23 @@
         <v-btn
           v-if="clearable"
           icon
+          small
           color="primary"
           @click.stop="reset"
           @mousedown.stop
           @mouseup.stop
         >
-          <v-icon>fa-solid fa-times</v-icon>
+          <v-icon small>fa-solid fa-times</v-icon>
         </v-btn>
         <v-btn
           icon
+          small
           color="primary"
           @click.stop="reloadFiles"
           @mousedown.stop
           @mouseup.stop
         >
-          <v-icon>fa-solid fa-sync-alt</v-icon>
+          <v-icon small>fa-solid fa-sync-alt</v-icon>
         </v-btn>
       </template>
     </v-select>
