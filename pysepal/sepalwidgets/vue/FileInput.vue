@@ -23,13 +23,21 @@
         <v-text-field
           ref="searchField"
           v-model="searchQuery"
-          label="Search files"
-          prepend-inner-icon="fa-solid fa-filter"
+          placeholder="Search files"
+          solo
+          flat
+          rounded
+          dense
+          hide-details
           clearable
           @click:clear="searchQuery = ''"
           @keydown="handleKeydown"
-          class="mx-4 mb-1"
-        ></v-text-field>
+          class="mx-4 mt-1 mb-3 pysepal-file-input-search"
+        >
+          <template v-slot:prepend-inner>
+            <v-icon x-small class="mr-2">fa-solid fa-filter</v-icon>
+          </template>
+        </v-text-field>
 
         <!-- Breadcrumb navigation -->
         <div class="px-4 pb-2 pysepal-file-input-crumbs">
@@ -54,11 +62,14 @@
           </v-breadcrumbs>
         </div>
 
-        <v-progress-linear
-          v-if="loading"
-          indeterminate
-          background-color="menu"
-        />
+        <!-- A fixed height: the bar and the list change, the menu does not -->
+        <div class="pysepal-file-input-progress">
+          <v-progress-linear
+            v-if="loading"
+            indeterminate
+            background-color="menu"
+          />
+        </div>
 
         <!-- File list -->
         <v-list
@@ -66,7 +77,7 @@
           color="menu"
           flat
           dense
-          :max-height="300"
+          :height="250"
           style="overflow: auto"
         >
           <div v-if="filteredItems.length">
@@ -146,7 +157,8 @@
       v-model="value"
       readonly
       label="Selected file"
-      class="ml-2 pysepal-file-input-field"
+      class="ml-2 pysepal-file-input-field pysepal-file-input-value"
+      @click="showFileMenu = true"
       :error-messages="getErrorMessages"
     >
       <template v-slot:append>
@@ -787,7 +799,51 @@ export default {
   }
 }
 
+/* Close to SEPAL's search box: a pill with a faint fill and border. */
+.pysepal-file-input-search.v-text-field--solo
+  > .v-input__control
+  > .v-input__slot {
+  min-height: 34px;
+  font-size: 14px;
+  border: 1px solid transparent;
+  transition: background-color 100ms ease, border-color 100ms ease;
+}
+.pysepal-file-input-search.theme--dark .v-input__slot {
+  background: rgba(255, 255, 255, 0.06) !important;
+  border-color: rgba(255, 255, 255, 0.12);
+}
+.pysepal-file-input-search.theme--dark .v-input__slot:hover {
+  background: rgba(255, 255, 255, 0.09) !important;
+  border-color: rgba(255, 255, 255, 0.24);
+}
+.pysepal-file-input-search.theme--dark.v-input--is-focused .v-input__slot {
+  border-color: rgba(255, 255, 255, 0.32);
+}
+.pysepal-file-input-search.theme--light .v-input__slot {
+  background: rgba(0, 0, 0, 0.04) !important;
+  border-color: rgba(0, 0, 0, 0.12);
+}
+.pysepal-file-input-search.theme--light .v-input__slot:hover {
+  background: rgba(0, 0, 0, 0.06) !important;
+  border-color: rgba(0, 0, 0, 0.24);
+}
+.pysepal-file-input-search.theme--light.v-input--is-focused .v-input__slot {
+  border-color: rgba(0, 0, 0, 0.38);
+}
+
+/* The value field opens the browser, like the button. */
+.pysepal-file-input-value input {
+  cursor: pointer;
+}
+
+.pysepal-file-input-progress {
+  height: 4px;
+}
+
+/* Fixed: the home icon alone is shorter than a crumb's text, and a long path
+   adds a scrollbar. */
 .pysepal-file-input-crumbs {
+  height: 29px;
   max-width: 100%;
   overflow-x: auto;
   overflow-y: hidden;
@@ -803,6 +859,7 @@ export default {
 }
 
 .pysepal-file-input-crumbs-list {
+  min-height: 21px;
   flex-wrap: nowrap !important;
   white-space: nowrap;
 }
