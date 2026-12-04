@@ -5,7 +5,8 @@
     "fileinput": {
       "label": "",
       "placeholder": "",
-      "no_local_files": "ملفات هذا الخادم غير متاحة في تطبيق مشترك."
+      "no_local_files": "ملفات هذا الخادم غير متاحة في تطبيق مشترك.",
+      "not_found": "{path} ليس مجلدًا ولا ملفًا مقبولًا هنا."
     },
     "table": {
       "label": "",

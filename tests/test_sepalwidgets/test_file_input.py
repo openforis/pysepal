@@ -449,3 +449,59 @@ def test_browser_selection_logic() -> None:
     harness = Path(__file__).parents[1] / "js" / "file_input_selection.mjs"
     vue = Path(__file__).parents[2] / "pysepal" / "sepalwidgets" / "vue" / "FileInput.vue"
     subprocess.run(["node", str(harness), str(vue)], check=True, capture_output=True, text=True)
+
+
+@pytest.fixture
+def pasted(jail: Path) -> Path:
+    """The jail with a folder holding a table and a vector file."""
+    (jail / "sub").mkdir()
+    (jail / "sub" / "table.csv").write_text("a\n1\n")
+    (jail / "sub" / "shape.geojson").write_text("{}")
+    return jail
+
+
+def test_a_pasted_folder_is_found_in_its_parent(pasted: Path) -> None:
+    file_input = FileInput(initial_folder=str(pasted / "sub"), root=str(pasted))
+
+    file_input.vue_find_path(f"  {pasted / 'sub'}/ ")
+
+    assert file_input.current_folder == str(pasted)
+    assert file_input.found_path == str(pasted / "sub")
+    assert file_input.path_error == ""
+
+
+def test_a_pasted_file_is_found_not_selected(pasted: Path) -> None:
+    file_input = FileInput(initial_folder=str(pasted), root=str(pasted))
+
+    file_input.vue_find_path(str(pasted / "sub" / "table.csv"))
+
+    assert file_input.current_folder == str(pasted / "sub")
+    assert file_input.found_path == str(pasted / "sub" / "table.csv")
+    assert file_input.value == ""
+
+
+def test_the_pasted_root_opens(pasted: Path) -> None:
+    file_input = FileInput(initial_folder=str(pasted / "sub"), root=str(pasted))
+
+    file_input.vue_find_path(str(pasted))
+
+    assert file_input.current_folder == file_input.found_path == str(pasted)
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["sub/shape.geojson", "sub/missing.csv", "../outside.geojson", "/etc/passwd"],
+    ids=["other extension", "missing", "outside the root", "elsewhere"],
+)
+def test_a_pasted_path_that_cannot_be_found_is_reported(pasted: Path, path: str) -> None:
+    file_input = FileInput(initial_folder=str(pasted), root=str(pasted), extensions=[".csv"])
+    if not path.startswith("/"):
+        path = str(pasted / path)
+
+    file_input.vue_find_path(path)
+
+    assert path in file_input.path_error
+    assert (file_input.found_path, file_input.current_folder) == ("", str(pasted))
+
+    file_input.vue_find_path(str(pasted / "sub"))
+    assert file_input.path_error == ""
