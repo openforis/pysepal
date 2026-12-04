@@ -218,6 +218,7 @@
 
     <v-text-field
       v-if="!multiple"
+      ref="valueField"
       v-model="value"
       readonly
       label="Selected file"
@@ -226,6 +227,26 @@
       :error-messages="getErrorMessages"
     >
       <template v-slot:append>
+        <v-btn
+          v-if="value"
+          icon
+          small
+          :color="copied === null ? 'primary' : copied ? 'success' : 'error'"
+          :title="
+            copied === null ? 'Copy the path' : copied ? 'Copied' : 'Not copied'
+          "
+          @click.stop="copyPath"
+        >
+          <v-icon small>
+            {{
+              copied === null
+                ? "fa-regular fa-copy"
+                : copied
+                ? "fa-solid fa-circle-check"
+                : "fa-solid fa-circle-xmark"
+            }}
+          </v-icon>
+        </v-btn>
         <v-btn v-if="clearable" icon small color="primary" @click.stop="reset">
           <v-icon small>fa-solid fa-times</v-icon>
         </v-btn>
@@ -234,6 +255,25 @@
         </v-btn>
       </template>
     </v-text-field>
+
+    <!-- The whole path, one folder a row as SEPAL's, where the field cuts it.
+         Not `disabled`: Vuetify binds the hover only if enabled at mount. -->
+    <v-tooltip
+      v-if="!multiple"
+      bottom
+      :activator="valueCut ? valueInput : null"
+      content-class="pysepal-file-input-path-tip"
+      :open-delay="300"
+    >
+      <span class="pysepal-file-input-path">
+        <span
+          v-for="(name, level) in valueFolders"
+          :key="level"
+          :style="{ paddingLeft: level * 0.75 + 'em' }"
+          >/{{ name }}</span
+        >
+      </span>
+    </v-tooltip>
 
     <!-- One count chip; its menu lists the selected paths, a click removes one -->
     <v-select
@@ -360,6 +400,10 @@ export default {
       enteredFolderAt: 0,
       crumbMax: null,
       crumbCut: false,
+      valueInput: null,
+      valueCut: false,
+      // null, or whether the last copy worked while its icon says so.
+      copied: null,
     };
   },
 
@@ -446,6 +490,14 @@ export default {
       return items;
     },
 
+    valueFolders() {
+      return this.multiple
+        ? []
+        : String(this.value || "")
+            .split("/")
+            .filter(Boolean);
+    },
+
     homeItem() {
       return this.breadcrumbItems[0];
     },
@@ -482,6 +534,11 @@ export default {
   },
 
   watch: {
+    value() {
+      this.copied = null;
+      this.$nextTick(this.measureValue);
+    },
+
     breadcrumbItems() {
       this.refitCrumbs();
     },
@@ -524,13 +581,21 @@ export default {
     // dialog it sits in.
     this.$refs.fileMenu.stackMinZIndex = 170;
 
-    // A menu that opens, or a wider one, may hold more of the path.
-    this.crumbsObserver = new ResizeObserver(() => this.refitCrumbs());
-    this.crumbsObserver.observe(this.$refs.crumbs);
+    // A menu that opens, or a wider one, may hold more of the path; a wider
+    // field may no longer cut the value.
+    this.valueInput = this.$refs.valueField?.$refs.input || null;
+    this.resizeObserver = new ResizeObserver((entries) =>
+      entries.forEach(({ target }) =>
+        target === this.valueInput ? this.measureValue() : this.refitCrumbs()
+      )
+    );
+    this.resizeObserver.observe(this.$refs.crumbs);
+    if (this.valueInput) this.resizeObserver.observe(this.valueInput);
   },
 
   beforeDestroy() {
-    this.crumbsObserver.disconnect();
+    this.resizeObserver.disconnect();
+    clearTimeout(this.copiedTimeout);
   },
 
   methods: {
@@ -620,6 +685,35 @@ export default {
       return this.extensions.length
         ? `No files with extensions ${this.extensions.join(", ")}`
         : "No files available";
+    },
+
+    measureValue() {
+      const input = this.valueInput;
+      this.valueCut = !!input && input.scrollWidth > input.clientWidth;
+    },
+
+    // The clipboard API needs a secure context: plain http other than
+    // localhost falls back to the older copy command.
+    async copyPath() {
+      const path = this.value;
+      let copied;
+      try {
+        await navigator.clipboard.writeText(path);
+        copied = true;
+      } catch (error) {
+        const area = document.createElement("textarea");
+        area.value = path;
+        area.style.position = "fixed";
+        area.style.opacity = "0";
+        document.body.appendChild(area);
+        area.select();
+        copied = document.execCommand("copy");
+        area.remove();
+      }
+      if (path !== this.value) return;
+      this.copied = copied;
+      clearTimeout(this.copiedTimeout);
+      this.copiedTimeout = setTimeout(() => (this.copied = null), 1000);
     },
 
     reset() {
@@ -950,6 +1044,20 @@ export default {
 }
 .pysepal-file-input-search.theme--light.v-input--is-focused .v-input__slot {
   border-color: rgba(0, 0, 0, 0.38);
+}
+
+/* Opaque, unlike Vuetify's tooltips: the rows sit over the form below.
+   Vuetify sets the 0.9 opacity inline. */
+.v-tooltip__content.pysepal-file-input-path-tip {
+  background: rgb(97, 97, 97);
+}
+.v-tooltip__content.pysepal-file-input-path-tip.menuable__content__active {
+  opacity: 1 !important;
+}
+.pysepal-file-input-path {
+  display: grid;
+  justify-items: start;
+  white-space: nowrap;
 }
 
 /* The value field opens the browser, like the button. */
