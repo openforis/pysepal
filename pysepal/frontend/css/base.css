@@ -34,6 +34,23 @@
   color: inherit;
 }
 
+/* Inline code in Markdown. Solara's style.css strips it (`unset !important`)
+ * and Voila paints it from the always-light JupyterLab theme; a tint of the
+ * text colour follows pysepal's theme in both. */
+.v-application .solara-markdown.jp-RenderedHTMLCommon :not(pre) > code {
+  color: inherit !important;
+  background-color: color-mix(
+    in srgb,
+    currentColor 12%,
+    transparent
+  ) !important;
+  box-shadow: none !important;
+  padding: 1px 5px;
+  border-radius: 3px;
+  font-size: 0.9em !important;
+  font-weight: 400 !important;
+}
+
 /*  ---------------------------------------------------------------------------
  *  LAYERING CONTRACT
  *
