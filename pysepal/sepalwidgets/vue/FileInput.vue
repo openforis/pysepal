@@ -19,25 +19,26 @@
       </template>
 
       <v-card class="pt-2">
-        <!-- Search field -->
-        <v-text-field
-          ref="searchField"
-          v-model="searchQuery"
-          placeholder="Search files"
-          solo
-          flat
-          rounded
-          dense
-          hide-details
-          clearable
-          @click:clear="searchQuery = ''"
-          @keydown="handleKeydown"
-          class="mx-4 mt-1 mb-3 pysepal-file-input-search"
-        >
-          <template v-slot:prepend-inner>
-            <v-icon x-small class="mr-2">fa-solid fa-filter</v-icon>
-          </template>
-        </v-text-field>
+        <!-- Search field. Wrapped: a card's first child takes the card's top corners -->
+        <div class="px-4 pt-1 pb-3">
+          <v-text-field
+            ref="searchField"
+            v-model="searchQuery"
+            placeholder="Search files"
+            solo
+            flat
+            dense
+            hide-details
+            clearable
+            @click:clear="searchQuery = ''"
+            @keydown="handleKeydown"
+            class="pysepal-file-input-search"
+          >
+            <template v-slot:prepend-inner>
+              <v-icon x-small class="mr-2">fa-solid fa-filter</v-icon>
+            </template>
+          </v-text-field>
+        </div>
 
         <!-- Breadcrumb navigation -->
         <div class="px-4 pb-2 pysepal-file-input-crumbs">
@@ -799,7 +800,10 @@ export default {
   }
 }
 
-/* Close to SEPAL's search box: a pill with a faint fill and border. */
+/* Close to SEPAL's search box: a faint fill and border, rounded corners. */
+.pysepal-file-input-search.v-text-field--solo {
+  border-radius: 8px;
+}
 .pysepal-file-input-search.v-text-field--solo
   > .v-input__control
   > .v-input__slot {
