@@ -1,6 +1,7 @@
 <template>
   <v-row class="d-flex align-center mx-2 pysepal-file-input-root">
     <v-menu
+      ref="fileMenu"
       v-model="showFileMenu"
       :min-width="500"
       :max-width="500"
@@ -415,6 +416,14 @@ export default {
       }
       this.isKeyboardNavigation = false;
     },
+  },
+
+  mounted() {
+    // Vuetify puts an open menu 2 above the highest of this floor, the layer
+    // it opens from (a MapApp panel is 160) and any open menu or dialog. A
+    // floor at the task pill's 170 opens it over the pill, and still above a
+    // dialog it sits in.
+    this.$refs.fileMenu.stackMinZIndex = 170;
   },
 
   methods: {

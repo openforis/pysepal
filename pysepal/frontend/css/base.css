@@ -68,6 +68,7 @@
  *      150  map legend
  *      160  MapApp side panels
  *      170  task pill / logger
+ *      172  FileInput's menu (its floor; a dialog lifts it)
  *      ~201 vuetify scrim          <-- do not pin these two from CSS
  *      ~202 vuetify dialog
  *      9999 toast stack            <-- intentionally above modals
