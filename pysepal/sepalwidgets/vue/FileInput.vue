@@ -75,13 +75,19 @@
               :input-value="isSelected(item)"
               color="primary"
               @click="!isKeyboardNavigation && onFileSelect(item)"
+              class="pysepal-file-input-item"
               :class="{
                 'pysepal-file-input-item--active': selectedIndex === index,
               }"
               :style="getItemStyle(index)"
             >
               <v-list-item-action>
-                <v-icon :color="getIconColor(item)">
+                <v-icon
+                  :color="getIconColor(item)"
+                  :class="{
+                    'pysepal-file-input-folder': item.type === 'directory',
+                  }"
+                >
                   {{ getIconName(item) }}
                 </v-icon>
               </v-list-item-action>
@@ -679,7 +685,7 @@ export default {
 
     getFileMetadata(item) {
       const fileMetadata = {
-        "": { color: "primary_contrast", icon: "fa-regular fa-folder" },
+        "": { color: null, icon: "fa-solid fa-folder-open" },
         ".csv": { color: "secondary_contrast", icon: "fa-solid fa-table" },
         ".txt": { color: "secondary_contrast", icon: "fa-solid fa-table" },
         ".tif": { color: "secondary_contrast", icon: "fa-regular fa-image" },
@@ -800,6 +806,22 @@ export default {
 
 .pysepal-file-input-crumb:hover:not([disabled]) {
   text-decoration: underline;
+}
+
+/* `flat` drops Vuetify's hover overlay along with its active one. */
+.pysepal-file-input-item {
+  transition: background-color 120ms ease;
+}
+.pysepal-file-input-item:hover {
+  background-color: color-mix(in srgb, currentColor 8%, transparent);
+}
+
+/* SEPAL's folder colour, its --info-color in each theme. */
+.v-icon.pysepal-file-input-folder.theme--dark {
+  color: hsl(202, 80%, 40%);
+}
+.v-icon.pysepal-file-input-folder.theme--light {
+  color: hsl(202, 80%, 36%);
 }
 
 .pysepal-file-input-item--active {
