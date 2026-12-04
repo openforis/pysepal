@@ -443,14 +443,15 @@ export default {
           field.focus();
         }
 
+        // The menu shows its content a frame after it opens; until then focus()
+        // does nothing, so only a focused input counts.
         const input = field.$el?.querySelector("input");
         if (input) {
           input.focus();
           input.select();
-          return true;
         }
 
-        return false;
+        return !!input && document.activeElement === input;
       };
 
       this.$nextTick(() => {
