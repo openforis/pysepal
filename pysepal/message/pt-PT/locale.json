@@ -5,7 +5,8 @@
     "fileinput": {
       "label": "",
       "placeholder": "",
-      "no_local_files": "Os ficheiros deste servidor não estão disponíveis numa aplicação partilhada."
+      "no_local_files": "Os ficheiros deste servidor não estão disponíveis numa aplicação partilhada.",
+      "not_found": "{path} não é uma pasta nem um ficheiro aceite aqui."
     },
     "table": {
       "label": "",

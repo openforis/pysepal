@@ -32,6 +32,7 @@
             clearable
             @click:clear="searchQuery = ''"
             @keydown="handleKeydown"
+            @paste="onSearchPaste"
             class="pysepal-file-input-search"
           >
             <template v-slot:prepend-inner>
@@ -203,9 +204,15 @@
           <!-- No files message -->
           <v-list-item v-if="!filteredItems.length">
             <v-list-item-content class="text-center">
-              <v-list-item-title class="font-italic text-grey">
+              <v-list-item-title
+                :class="
+                  path_error ? 'error--text text-wrap' : 'font-italic text-grey'
+                "
+              >
                 {{
-                  searchQuery
+                  path_error
+                    ? path_error
+                    : searchQuery
                     ? 'No files matching "' + searchQuery + '"'
                     : getEmptyMsg()
                 }}
@@ -389,6 +396,14 @@ export default {
       type: Array,
       default: [],
     },
+    found_path: {
+      type: String,
+      default: "",
+    },
+    path_error: {
+      type: String,
+      default: "",
+    },
   },
 
   data() {
@@ -398,6 +413,8 @@ export default {
       selectedIndex: null,
       isKeyboardNavigation: false,
       enteredFolderAt: 0,
+      // The folder to highlight once its parent is listed: the one just left.
+      returnTo: null,
       crumbMax: null,
       crumbCut: false,
       valueInput: null,
@@ -544,6 +561,7 @@ export default {
     },
 
     searchQuery() {
+      if (this.path_error) this.path_error = "";
       // Auto-select first item when searching
       if (this.searchQuery && this.filteredItems.length > 0) {
         this.selectedIndex = 0;
@@ -559,6 +577,18 @@ export default {
       if (!this.searchQuery) {
         this.selectedIndex = null;
       }
+    },
+
+    // Cleared once shown, so the same path pasted again is shown again.
+    found_path(path) {
+      if (!path) return;
+      this.found_path = "";
+      this.showFound(path);
+    },
+
+    // After filteredItems, which clears the highlight of a new listing.
+    file_list() {
+      this.highlightReturn();
     },
 
     showFileMenu(isOpen) {
@@ -722,9 +752,59 @@ export default {
       this.reset_prop += 1;
     },
 
+    // Python finds a pasted path and sends it back in found_path, or says why
+    // not in path_error and the path stays in the search box to edit. Other
+    // text only filters.
+    onSearchPaste(event) {
+      const text = (event.clipboardData?.getData("text") || "").trim();
+      if (!text.includes("/")) return;
+      event.preventDefault();
+      this.searchQuery = text;
+      this.find_path(text);
+    },
+
+    // Its folder is open: search its name there and highlight it, for Enter to
+    // pick. The highlight waits for the search's own, on the first match.
+    showFound(path) {
+      const target = this.normalizePath(path);
+      if (target === this.normalizePath(this.current_folder)) {
+        this.searchQuery = "";
+        return;
+      }
+      this.searchQuery = target.split("/").pop();
+      this.$nextTick(() => this.highlight(target));
+    },
+
+    highlight(path) {
+      const index = this.filteredItems.findIndex(
+        (item) => this.normalizePath(item.path) === path
+      );
+      if (index >= 0) {
+        this.selectedIndex = index;
+        this.scrollToSelected();
+      }
+    },
+
+    // The folder right under `target` on the way down to `current`, or null
+    // when `target` is not above `current`.
+    childOnTheWay(target, current) {
+      const prefix =
+        target === "" || target.endsWith("/") ? target : target + "/";
+      if (current === target || !current.startsWith(prefix)) return null;
+      return prefix + current.slice(prefix.length).split("/")[0];
+    },
+
+    // Back in a folder, the one just left is highlighted, as in a file manager.
+    highlightReturn() {
+      const returnTo = this.returnTo;
+      this.returnTo = null;
+      if (returnTo !== null) this.highlight(returnTo);
+    },
+
     navigateToPath(path) {
       const targetPath = this.normalizePath(path);
       const currentPath = this.normalizePath(this.current_folder);
+      this.returnTo = this.childOnTheWay(targetPath, currentPath);
 
       if (targetPath !== currentPath) {
         this.current_folder = targetPath;
@@ -775,6 +855,7 @@ export default {
     onFileSelect(item) {
       if (item.type === "directory") {
         // Navigate to folder
+        this.returnTo = null;
         this.current_folder = item.path;
         this.enteredFolderAt = Date.now();
         // Clear search and selection, refocus
@@ -891,7 +972,12 @@ export default {
           break;
         case "Enter":
           event.preventDefault();
-          if (this.filteredItems.length > 0 && this.selectedIndex !== null) {
+          if ((this.searchQuery || "").includes("/")) {
+            this.find_path(this.searchQuery.trim());
+          } else if (
+            this.filteredItems.length > 0 &&
+            this.selectedIndex !== null
+          ) {
             this.isKeyboardNavigation = true;
             this.onFileSelect(this.filteredItems[this.selectedIndex]);
             setTimeout(() => {
