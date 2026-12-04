@@ -40,28 +40,91 @@
           </v-text-field>
         </div>
 
-        <!-- Breadcrumb navigation -->
-        <div class="px-4 pb-2 pysepal-file-input-crumbs">
-          <v-breadcrumbs
-            :items="breadcrumbItems"
-            class="pa-0 pysepal-file-input-crumbs-list"
+        <!-- Breadcrumb, as SEPAL's: the house, then as many of the last folders
+             as fit; the folders above them gather behind "…", which lists them -->
+        <nav ref="crumbs" class="px-4 pb-2 pysepal-file-input-crumbs">
+          <span class="pysepal-file-input-crumbs__fixed">
+            <span
+              v-if="!homeItem.disabled"
+              class="pysepal-file-input-crumbs__link"
+              role="link"
+              tabindex="0"
+              :title="homeItem.tooltip"
+              @click="navigateToPath(homeItem.path)"
+              @keydown.enter="navigateToPath(homeItem.path)"
+            >
+              <v-icon small>fa-solid fa-home</v-icon>
+            </span>
+            <v-icon v-else small :title="homeItem.tooltip"
+              >fa-solid fa-home</v-icon
+            >
+            <v-icon x-small class="pysepal-file-input-crumbs__separator">
+              fa-solid fa-chevron-right
+            </v-icon>
+          </span>
+          <span
+            v-if="hiddenCrumbs.length"
+            class="pysepal-file-input-crumbs__fixed"
           >
-            <template v-slot:divider>
-              <v-icon small>fa-solid fa-chevron-right</v-icon>
-            </template>
-            <template v-slot:item="{ item }">
-              <v-breadcrumbs-item
-                :disabled="item.disabled"
-                @click="navigateToPath(item.path)"
-                class="pysepal-file-input-crumb"
-                :title="item.tooltip || item.text"
-              >
-                <v-icon v-if="item.isHome" small>fa-solid fa-home</v-icon>
-                <span v-else>{{ item.text }}</span>
-              </v-breadcrumbs-item>
-            </template>
-          </v-breadcrumbs>
-        </div>
+            <v-menu offset-y open-on-hover :close-delay="200">
+              <template v-slot:activator="{ on, attrs }">
+                <v-btn
+                  icon
+                  x-small
+                  v-bind="attrs"
+                  v-on="on"
+                  :aria-label="hiddenCrumbs.length + ' folders above'"
+                >
+                  <v-icon x-small>fa-solid fa-ellipsis</v-icon>
+                </v-btn>
+              </template>
+              <v-list dense color="menu">
+                <v-list-item
+                  v-for="item in hiddenCrumbs"
+                  :key="item.path"
+                  class="pysepal-file-input-item"
+                  @click="navigateToPath(item.path)"
+                >
+                  <v-list-item-icon class="mr-3">
+                    <v-icon small class="pysepal-file-input-folder">
+                      fa-solid fa-folder-open
+                    </v-icon>
+                  </v-list-item-icon>
+                  <v-list-item-title>{{ item.text }}</v-list-item-title>
+                </v-list-item>
+              </v-list>
+            </v-menu>
+          </span>
+          <span
+            v-for="(item, index) in shownCrumbs"
+            :key="item.path"
+            class="pysepal-file-input-crumbs__segment"
+          >
+            <v-icon
+              v-if="index || hiddenCrumbs.length"
+              x-small
+              class="pysepal-file-input-crumbs__separator"
+            >
+              fa-solid fa-chevron-right
+            </v-icon>
+            <span
+              v-if="item.disabled"
+              class="pysepal-file-input-crumbs__name"
+              aria-current="page"
+              :title="crumbCut ? item.text : null"
+              >{{ item.text }}</span
+            >
+            <span
+              v-else
+              class="pysepal-file-input-crumbs__name pysepal-file-input-crumbs__link"
+              role="link"
+              tabindex="0"
+              @click="navigateToPath(item.path)"
+              @keydown.enter="navigateToPath(item.path)"
+              >{{ item.text }}</span
+            >
+          </span>
+        </nav>
 
         <!-- A fixed height: the bar and the list change, the menu does not -->
         <div class="pysepal-file-input-progress">
@@ -295,6 +358,8 @@ export default {
       selectedIndex: null,
       isKeyboardNavigation: false,
       enteredFolderAt: 0,
+      crumbMax: null,
+      crumbCut: false,
     };
   },
 
@@ -381,6 +446,23 @@ export default {
       return items;
     },
 
+    homeItem() {
+      return this.breadcrumbItems[0];
+    },
+
+    // The last folders of the path that fit (all of them until fitted).
+    shownCrumbs() {
+      const path = this.breadcrumbItems.slice(1);
+      return this.crumbMax === null
+        ? path
+        : path.slice(Math.max(0, path.length - this.crumbMax));
+    },
+
+    hiddenCrumbs() {
+      const path = this.breadcrumbItems.slice(1);
+      return path.slice(0, path.length - this.shownCrumbs.length);
+    },
+
     getErrorMessages() {
       return this.error_messages;
     },
@@ -400,6 +482,10 @@ export default {
   },
 
   watch: {
+    breadcrumbItems() {
+      this.refitCrumbs();
+    },
+
     searchQuery() {
       // Auto-select first item when searching
       if (this.searchQuery && this.filteredItems.length > 0) {
@@ -437,9 +523,40 @@ export default {
     // floor at the task pill's 170 opens it over the pill, and still above a
     // dialog it sits in.
     this.$refs.fileMenu.stackMinZIndex = 170;
+
+    // A menu that opens, or a wider one, may hold more of the path.
+    this.crumbsObserver = new ResizeObserver(() => this.refitCrumbs());
+    this.crumbsObserver.observe(this.$refs.crumbs);
+  },
+
+  beforeDestroy() {
+    this.crumbsObserver.disconnect();
   },
 
   methods: {
+    refitCrumbs() {
+      this.crumbMax = null;
+      this.$nextTick(this.fitCrumbs);
+    },
+
+    // One folder gathers behind "…" at a time until no name is cut. Each pass
+    // runs before the browser paints, so only the fitted path is ever seen.
+    // Only the last folder, kept whatever its length, may stay cut.
+    fitCrumbs() {
+      const row = this.$refs.crumbs;
+      // A closed menu is not laid out: nothing to measure until it opens.
+      if (!row || !row.clientWidth) return;
+      const cut = [
+        ...row.querySelectorAll(".pysepal-file-input-crumbs__name"),
+      ].some((name) => name.scrollWidth > name.clientWidth);
+      if (cut && this.shownCrumbs.length > 1) {
+        this.crumbMax = this.shownCrumbs.length - 1;
+        this.$nextTick(this.fitCrumbs);
+      } else {
+        this.crumbCut = cut;
+      }
+    },
+
     normalizePath(path) {
       // Handle empty string (remote root) and null/undefined
       if (path === null || path === undefined) {
@@ -844,41 +961,54 @@ export default {
   height: 4px;
 }
 
-/* Fixed: the home icon alone is shorter than a crumb's text, and a long path
-   adds a scrollbar. */
+/* The path never scrolls: fitCrumbs gathers what does not fit behind "…".
+   The containment keeps the path from widening the menu, which would grow to
+   fit it. A fixed height, as the home icon alone is shorter than a name. */
 .pysepal-file-input-crumbs {
+  contain: inline-size;
+  display: flex;
+  align-items: center;
   height: 29px;
-  max-width: 100%;
-  overflow-x: auto;
-  overflow-y: hidden;
-}
-
-.pysepal-file-input-crumbs::-webkit-scrollbar {
-  height: 4px;
-}
-
-.pysepal-file-input-crumbs::-webkit-scrollbar-thumb {
-  background: rgba(0, 0, 0, 0.2);
-  border-radius: 2px;
-}
-
-.pysepal-file-input-crumbs-list {
-  min-height: 21px;
-  flex-wrap: nowrap !important;
+  overflow: hidden;
   white-space: nowrap;
+  font-size: 14px;
 }
-
-.pysepal-file-input-crumb {
-  cursor: pointer;
-  max-width: 150px;
+.pysepal-file-input-crumbs__fixed,
+.pysepal-file-input-crumbs__segment {
+  display: flex;
+  align-items: center;
+}
+.pysepal-file-input-crumbs__fixed {
+  flex-shrink: 0;
+}
+/* Without min-width: 0 a flex item never shrinks below its text. */
+.pysepal-file-input-crumbs__segment,
+.pysepal-file-input-crumbs__name {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.pysepal-file-input-crumbs__name {
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
-  display: inline-block;
 }
-
-.pysepal-file-input-crumb:hover:not([disabled]) {
-  text-decoration: underline;
+.pysepal-file-input-crumbs__separator {
+  margin: 0 6px;
+  opacity: 0.5;
+}
+/* The padding makes room inside the name for an underline its overflow would
+   cut; the margin takes that room back out of the row. */
+.pysepal-file-input-crumbs__link {
+  cursor: pointer;
+  opacity: 0.7;
+  text-decoration: underline dotted;
+  text-underline-offset: 0.25em;
+  padding-bottom: 0.35em;
+  margin-bottom: -0.35em;
+  transition: opacity 100ms ease;
+}
+.pysepal-file-input-crumbs__link:hover,
+.pysepal-file-input-crumbs__link:focus-visible {
+  opacity: 1;
 }
 
 /* `flat` drops Vuetify's hover overlay along with its active one. */
