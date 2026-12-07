@@ -9,10 +9,10 @@ from typing_extensions import Self
 import pysepal.sepalwidgets as sw
 from pysepal.planetapi.planet_model import PlanetModel
 
-# key_name: [label, [non_active_color, active_color]]
+# key_name: [label, [non_active_color, active_color]]; None is the theme's chip grey
 BTNS: dict = {
-    "nicfi": ["NICFI", ["menu", "success"]],
-    "others": ["Others", ["menu", "success"]],
+    "nicfi": ["NICFI", [None, "success"]],
+    "others": ["Others", [None, "success"]],
 }
 
 
