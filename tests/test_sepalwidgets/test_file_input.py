@@ -6,8 +6,10 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from pysepal_api.errors import NotFound
 from traitlets import TraitError
 
+from pysepal.message import msg
 from pysepal.scripts.filesystem import (
     FileDetails,
     ListDirectoryResponse,
@@ -505,3 +507,48 @@ def test_a_pasted_path_that_cannot_be_found_is_reported(pasted: Path, path: str)
 
     file_input.vue_find_path(str(pasted / "sub"))
     assert file_input.path_error == ""
+
+
+def test_a_pasted_file_newer_than_the_open_folder_is_listed(pasted: Path) -> None:
+    file_input = FileInput(initial_folder=str(pasted / "sub"), root=str(pasted))
+    (pasted / "sub" / "new.csv").write_text("a\n1\n")
+
+    file_input.vue_find_path(str(pasted / "sub" / "new.csv"))
+
+    assert "new.csv" in [entry["name"] for entry in file_input.file_list]
+    assert file_input.found_path == str(pasted / "sub" / "new.csv")
+
+
+def test_a_folder_that_cannot_be_read_is_not_reported_missing(
+    pasted: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    file_input = FileInput(initial_folder=str(pasted), root=str(pasted))
+    path = str(pasted / "sub" / "table.csv")
+
+    def denied(*args, **kwargs):
+        raise PermissionError("denied")
+
+    monkeypatch.setattr(file_input.filesystem, "list", denied)
+    file_input.vue_find_path(path)
+
+    assert file_input.path_error == msg(
+        "widgets.fileinput.lookup_failed", path=path, error="denied"
+    )
+    assert file_input.found_path == ""
+
+
+def test_a_folder_missing_in_the_workspace_is_reported_missing() -> None:
+    root = "/home/sepal-user"
+
+    def listing(folder, extensions=None):
+        if folder != root:
+            raise NotFound(404, url=f"files/{folder}")
+        return SimpleNamespace(path=folder, files=[])
+
+    files = SimpleNamespace(list=listing)
+    file_input = FileInput(root=root, sepal_client=SimpleNamespace(files=files))
+    path = f"{root}/gone/table.csv"
+
+    file_input.vue_find_path(path)
+
+    assert file_input.path_error == msg("widgets.fileinput.not_found", path=path)

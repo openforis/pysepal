@@ -67,13 +67,20 @@
             v-if="hiddenCrumbs.length"
             class="pysepal-file-input-crumbs__fixed"
           >
-            <v-menu offset-y open-on-hover :close-delay="200">
+            <v-menu
+              v-model="hiddenCrumbsOpen"
+              offset-y
+              open-on-hover
+              :close-delay="200"
+            >
               <template v-slot:activator="{ on, attrs }">
+                <!-- A hover menu binds no click: Enter and Space open it here -->
                 <v-btn
                   icon
                   x-small
                   v-bind="attrs"
                   v-on="on"
+                  @click="hiddenCrumbsOpen = true"
                   :aria-label="hiddenCrumbs.length + ' folders above'"
                 >
                   <v-icon x-small>fa-solid fa-ellipsis</v-icon>
@@ -206,12 +213,12 @@
             <v-list-item-content class="text-center">
               <v-list-item-title
                 :class="
-                  path_error ? 'error--text text-wrap' : 'font-italic text-grey'
+                  pathError ? 'error--text text-wrap' : 'font-italic text-grey'
                 "
               >
                 {{
-                  path_error
-                    ? path_error
+                  pathError
+                    ? pathError
                     : searchQuery
                     ? 'No files matching "' + searchQuery + '"'
                     : getEmptyMsg()
@@ -264,11 +271,12 @@
     </v-text-field>
 
     <!-- The whole path, one folder a row as SEPAL's, where the field cuts it.
-         Not `disabled`: Vuetify binds the hover only if enabled at mount. -->
+         Mounted only then: Vuetify 2 leaves its listeners on an activator it
+         is moved off, and binds the hover only if enabled at mount. -->
     <v-tooltip
-      v-if="!multiple"
+      v-if="!multiple && valueCut"
       bottom
-      :activator="valueCut ? valueInput : null"
+      :activator="valueInput"
       content-class="pysepal-file-input-path-tip"
       :open-delay="300"
     >
@@ -284,7 +292,7 @@
 
     <!-- One count chip; its menu lists the selected paths, a click removes one -->
     <v-select
-      v-else
+      v-if="multiple"
       :value="selectedPaths"
       :items="selectedPaths"
       multiple
@@ -417,6 +425,10 @@ export default {
       returnTo: null,
       crumbMax: null,
       crumbCut: false,
+      hiddenCrumbsOpen: false,
+      // The path last sent to Python to find, and the one path_error is about.
+      sentPath: null,
+      errorPath: null,
       valueInput: null,
       valueCut: false,
       // null, or whether the last copy worked while its icon says so.
@@ -536,6 +548,14 @@ export default {
       return this.error_messages;
     },
 
+    // Shown while the search holds the path it is about. The browser never
+    // clears path_error: its clear could reach Python after the next find
+    // and wipe that find's error.
+    pathError() {
+      const query = (this.searchQuery || "").trim();
+      return this.path_error && query === this.errorPath ? this.path_error : "";
+    },
+
     selectedPaths() {
       return this.multiple && Array.isArray(this.value) ? this.value : [];
     },
@@ -556,12 +576,21 @@ export default {
       this.$nextTick(this.measureValue);
     },
 
+    // The value field is a new element after each switch.
+    multiple() {
+      this.valueCut = false;
+      this.$nextTick(this.bindValueInput);
+    },
+
+    path_error() {
+      this.errorPath = this.sentPath;
+    },
+
     breadcrumbItems() {
       this.refitCrumbs();
     },
 
     searchQuery() {
-      if (this.path_error) this.path_error = "";
       // Auto-select first item when searching
       if (this.searchQuery && this.filteredItems.length > 0) {
         this.selectedIndex = 0;
@@ -613,14 +642,13 @@ export default {
 
     // A menu that opens, or a wider one, may hold more of the path; a wider
     // field may no longer cut the value.
-    this.valueInput = this.$refs.valueField?.$refs.input || null;
     this.resizeObserver = new ResizeObserver((entries) =>
       entries.forEach(({ target }) =>
         target === this.valueInput ? this.measureValue() : this.refitCrumbs()
       )
     );
     this.resizeObserver.observe(this.$refs.crumbs);
-    if (this.valueInput) this.resizeObserver.observe(this.valueInput);
+    this.bindValueInput();
   },
 
   beforeDestroy() {
@@ -629,7 +657,10 @@ export default {
   },
 
   methods: {
+    // "…" and its menu unmount until refitted. A menu unmounted open never
+    // reports it closed, and the next one would mount open.
     refitCrumbs() {
+      this.hiddenCrumbsOpen = false;
       this.crumbMax = null;
       this.$nextTick(this.fitCrumbs);
     },
@@ -722,8 +753,17 @@ export default {
       this.valueCut = !!input && input.scrollWidth > input.clientWidth;
     },
 
+    bindValueInput() {
+      if (this.valueInput) this.resizeObserver.unobserve(this.valueInput);
+      this.valueInput = this.$refs.valueField?.$refs.input || null;
+      if (this.valueInput) this.resizeObserver.observe(this.valueInput);
+      this.measureValue();
+    },
+
     // The clipboard API needs a secure context: plain http other than
-    // localhost falls back to the older copy command.
+    // localhost, or a frame without clipboard-write, falls back to the older
+    // copy command. Its textarea goes in the component, where the focus trap
+    // of a dialog around it leaves it the focus the command needs.
     async copyPath() {
       const path = this.value;
       let copied;
@@ -731,14 +771,23 @@ export default {
         await navigator.clipboard.writeText(path);
         copied = true;
       } catch (error) {
+        const focused = document.activeElement;
         const area = document.createElement("textarea");
         area.value = path;
+        area.readOnly = true;
         area.style.position = "fixed";
         area.style.opacity = "0";
-        document.body.appendChild(area);
-        area.select();
-        copied = document.execCommand("copy");
-        area.remove();
+        this.$el.appendChild(area);
+        try {
+          area.focus();
+          area.select();
+          copied = document.execCommand("copy");
+        } catch (error) {
+          copied = false;
+        } finally {
+          area.remove();
+          focused?.focus?.();
+        }
       }
       if (path !== this.value) return;
       this.copied = copied;
@@ -760,7 +809,12 @@ export default {
       if (!text.includes("/")) return;
       event.preventDefault();
       this.searchQuery = text;
-      this.find_path(text);
+      this.lookUp(text);
+    },
+
+    lookUp(path) {
+      this.sentPath = path;
+      this.find_path(path);
     },
 
     // Its folder is open: search its name there and highlight it, for Enter to
@@ -973,7 +1027,7 @@ export default {
         case "Enter":
           event.preventDefault();
           if ((this.searchQuery || "").includes("/")) {
-            this.find_path(this.searchQuery.trim());
+            this.lookUp(this.searchQuery.trim());
           } else if (
             this.filteredItems.length > 0 &&
             this.selectedIndex !== null

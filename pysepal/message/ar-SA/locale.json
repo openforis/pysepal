@@ -6,7 +6,8 @@
       "label": "",
       "placeholder": "",
       "no_local_files": "ملفات هذا الخادم غير متاحة في تطبيق مشترك.",
-      "not_found": "{path} ليس مجلدًا ولا ملفًا مقبولًا هنا."
+      "not_found": "{path} ليس مجلدًا ولا ملفًا مقبولًا هنا.",
+      "lookup_failed": "تعذرت قراءة {path}: {error}"
     },
     "table": {
       "label": "",
