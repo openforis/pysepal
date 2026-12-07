@@ -1,6 +1,7 @@
 """``setup_solara_server`` merges the assets once per process."""
 
 import atexit
+import json
 import os
 from pathlib import Path
 
@@ -106,3 +107,16 @@ def test_a_dropped_page_gets_time_to_reconnect(scratch_root, monkeypatch):
 
     timeout = solara.util.parse_timedelta(solara.server.settings.kernel.cull_timeout)
     assert timeout == 300
+
+
+def test_vuetify_starts_with_pysepal_colours(scratch_root):
+    """Vue 2 tracks only the keys a theme starts with: later ones never get CSS."""
+    setup.setup_solara_server()
+
+    (location,) = solara.server.settings.assets.extra_locations
+    script = (Path(location) / "theme.js").read_text()
+    themes = json.loads(script.removeprefix("vuetifyThemes = ").rstrip().rstrip(";"))
+
+    assert themes["dark"] == {"dark": True, "colors": setup.DARK_THEME}
+    assert themes["light"] == {"dark": False, "colors": setup.LIGHT_THEME}
+    assert {"menu", "primary_contrast", "secondary_contrast"} <= set(themes["dark"]["colors"])
