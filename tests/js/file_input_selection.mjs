@@ -205,3 +205,26 @@ remote.navigateToPath("");
 remote.file_list = [folder("data"), folder("other")];
 remote.highlightReturn();
 assert.equal(remote.selectedIndex, 0);
+
+// an error shows only while the search holds the path it is about, and the
+// browser never clears path_error: its clear could wipe the next find's error
+const errors = mount({ root: "/r", current_folder: "/r" });
+const answer = (error) => {
+  errors.path_error = error;
+  component.watch.path_error.call(errors);
+};
+errors.onSearchPaste(paste("/r/bad1"));
+answer("/r/bad1 is missing");
+assert.equal(errors.pathError, "/r/bad1 is missing");
+errors.onSearchPaste(paste("/r/bad2"));
+component.watch.searchQuery.call(errors);
+assert.equal(errors.path_error, "/r/bad1 is missing");
+assert.equal(errors.pathError, "");
+answer("/r/bad2 is missing");
+assert.equal(errors.pathError, "/r/bad2 is missing");
+errors.searchQuery = "/r/bad";
+assert.equal(errors.pathError, "");
+
+// the same path again: Python's error does not change, and still shows
+errors.onSearchPaste(paste("/r/bad2"));
+assert.equal(errors.pathError, "/r/bad2 is missing");
