@@ -228,3 +228,9 @@ assert.equal(errors.pathError, "");
 // the same path again: Python's error does not change, and still shows
 errors.onSearchPaste(paste("/r/bad2"));
 assert.equal(errors.pathError, "/r/bad2 is missing");
+
+// "…" unmounts while the crumbs are refitted: its menu must not come back open
+const crumbs = mount({ root: "/r", current_folder: "/r/a/b/c" });
+crumbs.hiddenCrumbsOpen = true;
+crumbs.refitCrumbs();
+assert.equal(crumbs.hiddenCrumbsOpen, false);

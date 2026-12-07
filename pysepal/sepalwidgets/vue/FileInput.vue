@@ -657,7 +657,10 @@ export default {
   },
 
   methods: {
+    // "…" and its menu unmount until refitted. A menu unmounted open never
+    // reports it closed, and the next one would mount open.
     refitCrumbs() {
+      this.hiddenCrumbsOpen = false;
       this.crumbMax = null;
       this.$nextTick(this.fitCrumbs);
     },
