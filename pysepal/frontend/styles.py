@@ -36,7 +36,7 @@ JS_DIR: Path = Path(__file__).parent / "js"
 TYPES: Tuple[str, ...] = (
     "info",
     "primary",
-    "primary_contarst",
+    "primary_contrast",
     "secondary",
     "secondary_contrast",
     "accent",
@@ -95,7 +95,7 @@ dark_theme_colors = ThemeColors(
     main="#24221f",
     darker="#1a1a1a",
     bg="#121212",
-    menu="#424242",
+    menu="#1e1e1e",  # the surface of a dark Vuetify menu
 )
 
 light_theme_colors = ThemeColors(

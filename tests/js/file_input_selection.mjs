@@ -19,7 +19,15 @@ const component = runInNewContext(`(${literal})`, {
 });
 
 function mount(props = {}) {
-  const instance = { $refs: {}, $nextTick() {} };
+  const found = [];
+  const ticks = [];
+  const instance = {
+    $refs: {},
+    $nextTick: (callback) => callback && ticks.push(callback),
+    tick: () => ticks.splice(0).forEach((callback) => callback()),
+    found,
+    find_path: (path) => found.push(path),
+  };
   for (const [name, prop] of Object.entries(component.props)) {
     instance[name] =
       typeof prop.default === "function" ? prop.default() : prop.default;
@@ -133,3 +141,67 @@ assert.equal(both.countLabel, "1 item");
 both.onFileSelect(folder("/r/sub"));
 assert.equal(both.current_folder, "/r/sub");
 assert.deepEqual([...both.value], ["/r/sub"]);
+
+// a path pasted in the search box goes to Python to find; other text only
+// filters
+const paste = (text) => ({
+  clipboardData: { getData: () => text },
+  preventDefault() {},
+});
+const search = mount({ root: "/r", current_folder: "/r" });
+search.onSearchPaste(paste("table"));
+assert.deepEqual(search.found, []);
+search.onSearchPaste(paste(" /r/sub/table.csv\n"));
+assert.deepEqual(search.found, ["/r/sub/table.csv"]);
+assert.equal(search.searchQuery, "/r/sub/table.csv");
+
+// Enter on a typed path finds it too
+search.searchQuery = "/r/sub";
+search.handleKeydown({ key: "Enter", preventDefault() {} });
+assert.deepEqual(search.found, ["/r/sub/table.csv", "/r/sub"]);
+
+// once found, its name is searched in its folder and it is highlighted, not
+// picked: the first match would be another one
+const shown = mount({
+  root: "/r",
+  current_folder: "/r/sub",
+  file_list: [file("/r/sub/a_table.csv"), file("/r/sub/table.csv")],
+});
+shown.showFound("/r/sub/table.csv");
+shown.tick();
+assert.equal(shown.searchQuery, "table.csv");
+assert.equal(shown.selectedIndex, 1);
+assert.equal(shown.value, "");
+
+// the root has no folder to be found in: it is just shown
+const top = mount({ root: "/r", current_folder: "/r", searchQuery: "/r/" });
+top.showFound("/r");
+assert.equal(top.searchQuery, "");
+
+// back in a folder, the one just left is highlighted, as in a file manager
+const back = mount({ root: "/r", current_folder: "/r/a/b/c" });
+back.navigateToParent();
+assert.equal(back.current_folder, "/r/a/b");
+back.file_list = [folder("/r/a/b/x"), folder("/r/a/b/c"), file("/r/a/b/y.csv")];
+back.highlightReturn();
+assert.equal(back.selectedIndex, 1);
+
+// a jump up several folders highlights the one on the way down
+back.current_folder = "/r/a/b/c";
+back.navigateToPath("/r");
+back.file_list = [folder("/r/a"), folder("/r/z")];
+back.highlightReturn();
+assert.equal(back.selectedIndex, 0);
+
+// entering a folder highlights nothing
+back.onFileSelect(folder("/r/z"));
+back.file_list = [file("/r/z/k.csv")];
+back.highlightReturn();
+assert.equal(back.selectedIndex, null);
+
+// so does the remote root, the empty path
+const remote = mount({ root: "", current_folder: "data/raw" });
+remote.navigateToPath("");
+remote.file_list = [folder("data"), folder("other")];
+remote.highlightReturn();
+assert.equal(remote.selectedIndex, 0);
