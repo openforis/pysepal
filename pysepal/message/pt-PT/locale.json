@@ -6,7 +6,8 @@
       "label": "",
       "placeholder": "",
       "no_local_files": "Os ficheiros deste servidor não estão disponíveis numa aplicação partilhada.",
-      "not_found": "{path} não é uma pasta nem um ficheiro aceite aqui."
+      "not_found": "{path} não é uma pasta nem um ficheiro aceite aqui.",
+      "lookup_failed": "Não foi possível ler {path}: {error}"
     },
     "table": {
       "label": "",

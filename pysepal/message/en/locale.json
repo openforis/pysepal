@@ -6,7 +6,8 @@
       "label": "search file",
       "placeholder": "Selected file",
       "no_local_files": "Files on this server are not available in a shared app.",
-      "not_found": "{path} is not a folder, nor a file accepted here."
+      "not_found": "{path} is not a folder, nor a file accepted here.",
+      "lookup_failed": "{path} could not be read: {error}"
     },
     "table": {
       "label": "Table file",

@@ -6,7 +6,8 @@
       "label": "chercher un fichier",
       "placeholder": "Fichier sélectionné",
       "no_local_files": "Les fichiers de ce serveur ne sont pas disponibles dans une application partagée.",
-      "not_found": "{path} n'est ni un dossier ni un fichier accepté ici."
+      "not_found": "{path} n'est ni un dossier ni un fichier accepté ici.",
+      "lookup_failed": "{path} n'a pas pu être lu : {error}"
     },
     "table": {
       "label": "Fichier de tableau",

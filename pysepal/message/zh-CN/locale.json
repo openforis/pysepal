@@ -6,7 +6,8 @@
       "label": "",
       "placeholder": "",
       "no_local_files": "共享应用中无法使用此服务器上的文件。",
-      "not_found": "{path} 不是文件夹，也不是此处接受的文件。"
+      "not_found": "{path} 不是文件夹，也不是此处接受的文件。",
+      "lookup_failed": "无法读取 {path}：{error}"
     },
     "table": {
       "label": "",

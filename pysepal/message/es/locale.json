@@ -6,7 +6,8 @@
       "label": "buscar archivos",
       "placeholder": "Archivo seleccionado",
       "no_local_files": "Los archivos de este servidor no están disponibles en una aplicación compartida.",
-      "not_found": "{path} no es una carpeta ni un archivo aceptado aquí."
+      "not_found": "{path} no es una carpeta ni un archivo aceptado aquí.",
+      "lookup_failed": "No se pudo leer {path}: {error}"
     },
     "table": {
       "label": "Tabla de archivos",
