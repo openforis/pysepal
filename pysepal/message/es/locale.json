@@ -43,7 +43,8 @@
       "no_access": "Parece que no tienes acceso al asset seleccionado o este no existe.",
       "wrong_type": "El tipo del asset seleccionado: ({}), no coincide con ninguno de los tipos permitidos por el widget: ({}).",
       "placeholder": "projects/{project}/assets/asset_name",
-      "no_assets": "No se encontraron assets en: '{}'"
+      "no_assets": "No se encontraron assets en: '{}'",
+      "list_failed": "No se pudo cargar la lista de assets: {}"
     },
     "load_table": {
       "too_small": "El archivo ingresado contiene menos de 3 columnas. Por favor, selecciona un archivo de puntos completo con al menos las columnas de ID, latitud y longitud."
