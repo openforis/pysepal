@@ -11,9 +11,14 @@ parsed. Solara's dev reload re-imports the application's message module, which
 binds again, but it does not reload pysepal, so these caches would otherwise
 outlive the edit. The check is one ``stat`` per file at bind time; a lookup
 never touches the disk for a file it has already read.
+
+Under a Solara dev server, binding also hands each JSON file to Solara's
+reloader, so editing one reloads the app as editing a module does, and that
+reload binds the directory again.
 """
 
 import logging
+import sys
 import threading
 from pathlib import Path
 from typing import Any, Dict, Mapping, Set, Tuple, Union
@@ -48,6 +53,7 @@ def catalog(folder: Union[str, Path], *, strict: bool = True) -> "BoundCatalog":
     English is loaded and validated now, so a structural mistake fails when the
     application's message module is imported rather than at the first render.
     Binding a directory again re-reads it if its JSON files changed meanwhile.
+    Under a Solara dev server, a change to one of them reloads the app.
 
     Args:
         folder: The message directory, usually ``Path(__file__).parent``.
@@ -68,6 +74,8 @@ def catalog(folder: Union[str, Path], *, strict: bool = True) -> "BoundCatalog":
             return cached
         _forget(resolved)
 
+    # before the files are parsed, so fixing a file that fails to parse reloads too
+    _watch(resolved)
     bound = BoundCatalog(resolved, strict=strict)
     with _LOCK:
         return _FACADES.setdefault((resolved, strict), bound)
@@ -253,6 +261,24 @@ def _stamp(folder: Path) -> Tuple[Tuple[str, int, int], ...]:
             continue
         stamps.append((path.relative_to(folder).as_posix(), stat.st_size, stat.st_mtime_ns))
     return tuple(sorted(stamps))
+
+
+def _watch(folder: Path) -> None:
+    """Hand ``folder``'s files to a Solara dev server, which reloads the app when one changes.
+
+    Only a process running Solara's server has already imported its reloader, so
+    a Voila or Jupyter kernel imports nothing here. Outside development mode the
+    reloader ignores the files. An installed catalogue is skipped, as Solara
+    skips installed modules.
+    """
+    reload = sys.modules.get("solara.server.reload")
+    if reload is None or folder.is_relative_to(Path(sys.prefix).resolve()):
+        return
+    for path in sorted(folder.glob("*/*.json")):
+        try:
+            reload.watch_file(path)
+        except OSError as exc:
+            logger.debug("cannot watch %s for reload: %s", path, exc)
 
 
 def _forget(folder: Path) -> None:
