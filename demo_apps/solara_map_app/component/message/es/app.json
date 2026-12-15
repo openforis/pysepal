@@ -3,8 +3,7 @@
     "title": "Aplicación de mapa PySepal"
   },
   "panel": {
-    "title": "Herramientas",
-    "description": "Seleccione un área, procésela y luego inspeccione y exporte los resultados."
+    "title": "Herramientas"
   },
   "steps": {
     "files": "Archivos"

@@ -3,8 +3,7 @@
     "title": "Application cartographique PySepal"
   },
   "panel": {
-    "title": "Outils",
-    "description": "Sélectionnez une zone, traitez-la, puis inspectez et exportez les résultats."
+    "title": "Outils"
   },
   "steps": {
     "files": "Fichiers"

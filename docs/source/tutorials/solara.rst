@@ -338,7 +338,6 @@ section rather than copying the skeleton below.
             "title": "Results",
             "icon": "mdi-image-filter-hdr",
             "width": 400,
-            "description": "View and export your results.",
         }
         right_panel_content = [
             {

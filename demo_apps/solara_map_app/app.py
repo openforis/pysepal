@@ -88,7 +88,6 @@ def MapAppDemo():
         "title": msg("panel.title"),
         "icon": "mdi-map-marker-check",
         "width": 400,
-        "description": msg("panel.description"),
     }
 
     right_panel_content = [
