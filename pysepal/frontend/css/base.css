@@ -378,3 +378,34 @@ header.v-theme--light.v-app-bar.v-toolbar {
 body:has(.pill-log) .sepal-legend__body {
   display: none;
 }
+
+/* Vuetify sets `html { box-sizing: border-box }` and lets every element inherit
+ * it. ipyvuetify scopes that rule to `:where(.vuetify-styles) html`, which never
+ * matches, so components inherit the page's box-sizing instead: border-box
+ * under Solara, content-box under Voila, where borders and paddings then
+ * overflow (a 4px horizontal scrollbar on every select menu). Start each
+ * scope root at border-box. */
+.vuetify-styles {
+  box-sizing: border-box;
+}
+
+/* Vuetify 3 keeps a disabled button's colour class (`bg-primary`, which is
+ * !important) and only washes it out with the overlay. Grey it as Vuetify 2
+ * did. */
+.v-btn.v-btn--disabled.v-btn--variant-elevated,
+.v-btn.v-btn--disabled.v-btn--variant-flat {
+  background-color: rgba(var(--v-theme-on-surface), 0.12) !important;
+  color: rgba(var(--v-theme-on-surface), 0.26) !important;
+}
+
+.v-btn.v-btn--disabled.v-btn--variant-elevated > .v-btn__overlay,
+.v-btn.v-btn--disabled.v-btn--variant-flat > .v-btn__overlay {
+  opacity: 0;
+}
+
+/* ipyvue always gives a component a default slot, and Vuetify 3's VDivider
+ * treats any slot as a label: it draws two halves around an empty, padded box.
+ * Drop the box when it holds nothing, so a plain divider is one line. */
+.v-divider__content:empty {
+  display: none;
+}
