@@ -164,6 +164,42 @@ def test_one_facade_per_path_and_strictness(build_catalog):
     assert catalog(folder) is not catalog(folder, strict=False)
 
 
+def _rewrite(folder, code, document):
+    (folder / code / "app.json").write_text(json.dumps(document))
+
+
+# Solara's dev reload re-imports the application's message module, so it binds
+# again, but it does not reload pysepal: the caches outlive the edit.
+@pytest.mark.parametrize("strict", [True, False])
+def test_binding_again_after_an_edit_reads_the_new_messages(build_catalog, strict):
+    folder = build_catalog(LAYOUT)
+    catalog(folder, strict=strict)
+    _rewrite(folder, "en", {**LAYOUT["en"]["app"], "added": "New"})
+    assert catalog(folder, strict=strict)._resolve("en", "added") == "New"
+
+
+def test_binding_again_after_a_translation_edit_reads_it(build_catalog):
+    folder = build_catalog(LAYOUT)
+    assert catalog(folder)._resolve("fr", "app.title") == "Risque spatial"
+    _rewrite(folder, "fr", {"app": {"title": "Risque spatial, revu"}})
+    assert catalog(folder)._resolve("fr", "app.title") == "Risque spatial, revu"
+
+
+def test_binding_again_after_adding_a_locale_offers_it(build_catalog):
+    folder = build_catalog(LAYOUT)
+    catalog(folder)
+    (folder / "es").mkdir()
+    _rewrite(folder, "es", {"app": {"title": "Riesgo espacial"}})
+    assert catalog(folder).available_locales() == ("en", "es", "fr", "pt-BR")
+
+
+def test_a_lookup_never_reads_the_disk_again(build_catalog):
+    folder = build_catalog(LAYOUT)
+    messages = catalog(folder)
+    _rewrite(folder, "en", {**LAYOUT["en"]["app"], "app": {"title": "Edited"}})
+    assert messages._resolve("en", "app.title") == "Spatial Risk"
+
+
 def test_both_facades_share_the_parsed_data(build_catalog):
     import pysepal.i18n.binding as binding
 

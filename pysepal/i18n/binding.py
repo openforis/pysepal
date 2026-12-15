@@ -6,12 +6,19 @@ path and strictness. Strictness is therefore never inherited from whichever
 caller happened to bind a path first, while both facades still share one copy
 of the parsed data.
 
-Editing a JSON file needs a kernel restart, which Solara's reload already
-performs. That is deliberate: mtime polling would put hidden I/O on the render
-path.
+Binding again re-reads a directory whose JSON files changed since it was
+parsed. Solara's dev reload re-imports the application's message module, which
+binds again, but it does not reload pysepal, so these caches would otherwise
+outlive the edit. The check is one ``stat`` per file at bind time; a lookup
+never touches the disk for a file it has already read.
+
+Under a Solara dev server, binding also hands each JSON file to Solara's
+reloader, so editing one reloads the app as editing a module does, and that
+reload binds the directory again.
 """
 
 import logging
+import sys
 import threading
 from pathlib import Path
 from typing import Any, Dict, Mapping, Set, Tuple, Union
@@ -45,6 +52,8 @@ def catalog(folder: Union[str, Path], *, strict: bool = True) -> "BoundCatalog":
 
     English is loaded and validated now, so a structural mistake fails when the
     application's message module is imported rather than at the first render.
+    Binding a directory again re-reads it if its JSON files changed meanwhile.
+    Under a Solara dev server, a change to one of them reloads the app.
 
     Args:
         folder: The message directory, usually ``Path(__file__).parent``.
@@ -61,8 +70,12 @@ def catalog(folder: Union[str, Path], *, strict: bool = True) -> "BoundCatalog":
     with _LOCK:
         cached = _FACADES.get((resolved, strict))
     if cached is not None:
-        return cached
+        if cached._stamp == _stamp(resolved):
+            return cached
+        _forget(resolved)
 
+    # before the files are parsed, so fixing a file that fails to parse reloads too
+    _watch(resolved)
     bound = BoundCatalog(resolved, strict=strict)
     with _LOCK:
         return _FACADES.setdefault((resolved, strict), bound)
@@ -79,6 +92,8 @@ class BoundCatalog:
         """Load and validate English, and record what the directory ships."""
         self._folder = folder
         self._strict = strict
+        # taken before the files are read, so an edit made meanwhile is caught next bind
+        self._stamp = _stamp(folder)
         self._codes = discover_locale_codes(folder)
         self._english = _parsed(folder, ENGLISH)
         self._warned: Set[Tuple[str, str]] = set()
@@ -236,8 +251,46 @@ class BoundCatalog:
         )
 
 
+def _stamp(folder: Path) -> Tuple[Tuple[str, int, int], ...]:
+    """Return the name, size and mtime of each file :func:`load_locale` reads."""
+    stamps = []
+    for path in folder.glob("*/*.json"):
+        try:
+            stat = path.stat()
+        except OSError:
+            continue
+        stamps.append((path.relative_to(folder).as_posix(), stat.st_size, stat.st_mtime_ns))
+    return tuple(sorted(stamps))
+
+
+def _watch(folder: Path) -> None:
+    """Hand ``folder``'s files to a Solara dev server, which reloads the app when one changes.
+
+    Only a process running Solara's server has already imported its reloader, so
+    a Voila or Jupyter kernel imports nothing here. Outside development mode the
+    reloader ignores the files. An installed catalogue is skipped, as Solara
+    skips installed modules.
+    """
+    reload = sys.modules.get("solara.server.reload")
+    if reload is None or folder.is_relative_to(Path(sys.prefix).resolve()):
+        return
+    for path in sorted(folder.glob("*/*.json")):
+        try:
+            reload.watch_file(path)
+        except OSError as exc:
+            logger.debug("cannot watch %s for reload: %s", path, exc)
+
+
+def _forget(folder: Path) -> None:
+    """Drop every cache entry of ``folder``, for both strictnesses."""
+    with _LOCK:
+        for cache in (_PARSED, _COMPOSITE, _FACADES):
+            for key in [key for key in cache if key[0] == folder]:
+                del cache[key]
+
+
 def _parsed(folder: Path, code: str) -> LocaleData:
-    """Return one locale's parsed data, reading it at most once per process."""
+    """Return one locale's parsed data, reading it at most once per edit."""
     with _LOCK:
         cached = _PARSED.get((folder, code))
     if cached is not None:
