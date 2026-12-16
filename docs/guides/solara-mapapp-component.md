@@ -155,11 +155,13 @@ The legend and the notifications use these to stay clear of the panels, so mount
 
 ## Moving from the removed Vue MapApp
 
-| pysepal 4 (Vue MapApp)                                 | pysepal 5                                                           |
-| ------------------------------------------------------ | ------------------------------------------------------------------- |
-| `from pysepal.sepalwidgets.vue_app import MapApp`      | `from pysepal.solara.components.map_app import MapApp`              |
-| `MapApp.element(...)`                                  | `MapApp(...)`, same keyword arguments                               |
-| `model=HasTraits()`                                    | `current_step` / `on_current_step` and `step_open` / `on_step_open` |
-| `theme_toggle=`, `language_selector=`                  | built in; pass `theme_state=` and `locales=`                        |
-| content built as widgets to keep their click handlers  | elements work too, e.g. `solara.Button(..., on_click=...)`          |
-| observing the widget's `right_panel_open`, `step_open` | `on_right_panel_open`, `on_step_open`                               |
+| pysepal 4 (Vue MapApp)                                                 | pysepal 5                                                           |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `from pysepal.sepalwidgets.vue_app import MapApp`                      | `from pysepal.solara.components.map_app import MapApp`              |
+| `MapApp.element(...)`                                                  | `MapApp(...)`, same keyword arguments but those below               |
+| `model=HasTraits()`                                                    | `current_step` / `on_current_step` and `step_open` / `on_step_open` |
+| `theme_toggle=`, `language_selector=`                                  | built in; pass `theme_state=` and `locales=`                        |
+| `right_panel_width=`                                                   | `width` in `right_panel_config`                                     |
+| reading `right_panel`, `drawer_width`, `window_width`, `window_height` | gone: the Vue widget set them itself; nothing replaces them         |
+| content built as widgets to keep their click handlers                  | elements work too, e.g. `solara.Button(..., on_click=...)`          |
+| observing the widget's `right_panel_open`, `step_open`                 | `on_right_panel_open`, `on_step_open`                               |

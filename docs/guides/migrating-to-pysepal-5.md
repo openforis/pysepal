@@ -119,11 +119,16 @@ on ipyvuetify 1.
 
 ### 3. Move to the Solara `MapApp`
 
-`MapApp` takes the same keyword arguments as the old `MapApp.element`, except
-`model`, `theme_toggle` and `language_selector`. The theme toggle and the
-language selector are built in. Instead of `model=`, pass `current_step` with
-`on_current_step` and `step_open` with `on_step_open`. Usually the move is just
-this change:
+`MapApp` takes the same keyword arguments as the old `MapApp.element`, except:
+
+- `model`: pass `current_step` with `on_current_step` and `step_open` with
+  `on_step_open`;
+- `theme_toggle` and `language_selector`: both are built in;
+- `right_panel_width`: set `width` in `right_panel_config`;
+- `right_panel`, `drawer_width`, `window_width` and `window_height`: the Vue
+  widget filled these itself, and nothing replaces them.
+
+Usually the move is just this change:
 
 ```python
 # before
