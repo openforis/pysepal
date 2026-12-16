@@ -1,5 +1,3 @@
-import logging
-
 import solara
 
 from pysepal import mapping as sm
@@ -15,12 +13,10 @@ from pysepal.solara import (
 from pysepal.solara.components.map_app import MapApp
 from pysepal.solara.notifications import NotificationProvider
 
-from component.model.state_manager import app_state
+from component.message import messages, msg
 
-logger = setup_logging(logger_name="{{module_slug}}")
-logger.setLevel(logging.DEBUG)
-logger.debug("{{app_title}} initialized")
-logger.debug("Solara version: %s", solara.__version__)
+# Levels and handlers come from logging_config.toml next to this file.
+logger = setup_logging("{{module_slug}}")
 
 setup_solara_server(extra_asset_locations=[])
 
@@ -50,7 +46,7 @@ def Page():
     steps_data = [
         # {
         #     "id": 1,
-        #     "name": "Step Name",
+        #     "name": msg("steps.name"),
         #     "icon": "mdi-map-marker-check",
         #     "display": "step",          # or "dialog"
         #     "content": MyTile(...),     # Solara element, widget, or a list of them
@@ -59,35 +55,36 @@ def Page():
     ]
 
     right_panel_config = {
-        "title": "Tools",
+        "title": msg("panel.title"),
         "icon": "mdi-tools",
         "width": 350,
-        "toggle_icon": "mdi-chevron-left",
     }
 
     right_panel_content = [
         # {
-        #     "title": "Section title",
+        #     "title": msg("section.title"),
         #     "icon": "mdi-cog",
         #     "content": [MySolaraComponent()],
         # },
     ]
 
-    solara.Title("{{app_title}}")
+    solara.Title(msg("app.title"))
     NotificationProvider()
 
     MapApp(
-        app_title="{{app_title}}",
+        app_title=msg("app.title"),
         app_icon="{{app_icon}}",
         main_map=[sepal_map],
         steps_data=steps_data,
         initial_step=1,
         theme_state=theme_state,
+        locales=messages.available_locales(),
         right_panel_config=right_panel_config,
         right_panel_content=right_panel_content,
         right_panel_open=False,
         is_pinned=False,
         repo_url="{{repo_url}}",
+        docs_url="{{docs_url}}",
     )
 
 

@@ -12,7 +12,8 @@ patterns, error diagnosis, and Solara best practices.
 ## Modes
 
 Invoke as `/pysepal` (knowledge), `/pysepal diagnose` (error matching),
-or `/pysepal audit` (stale pattern check).
+or `/pysepal audit` (stale pattern check). Under a plugin install the skill is
+`pysepal:pysepal`, so the commands start with `/pysepal:pysepal`.
 
 > Path conventions: paths in this skill without a leading `~` or `/` are
 > relative to the pysepal repo root (e.g. `docs/guides/...`,
@@ -35,17 +36,16 @@ disagree, the installed package's docstrings win. Suggest `claude plugin update 
 ## Source of truth
 
 This skill is the source of truth for how to build a pysepal app. The package
-documentation under `docs/` lags behind the code: the Sphinx widget pages and
-tutorials still being rewritten for pysepal 5 are out of date. Read a
-guide for depth. When a document and this skill disagree, follow the skill and
-treat the document as stale.
+documentation under `docs/` can lag behind the code. Read a guide for depth.
+When a document and this skill disagree, follow the skill and treat the
+document as stale.
 
 Three rules come before everything else:
 
 - An application is a `@solara.component`, and `MapApp(...)` from
   `pysepal.solara.components.map_app` is its shell.
-- pysepal 5 is Vuetify 3 only. `pysepal.sepalwidgets` was removed in 5.0 and
-  raises `ImportError`. Each widget has a Solara replacement:
+- pysepal 5 is Vuetify 3 only. It has no `pysepal.sepalwidgets` (the import
+  raises `ImportError`); each old widget has a Solara replacement:
   `docs/guides/migrating-to-pysepal-5.md`.
 - Every user-facing string comes from a JSON catalogue through `msg()`. See
   "Translations" below.
@@ -62,11 +62,13 @@ python skills/pysepal-app/scripts/discover_pysepal_components.py
 
 Pass `--repo-root <checkout>` to inspect a checkout instead.
 
-Use the output as the only source of truth for component names and import
-paths. If the script fails, ask the user for the correct pysepal repo path.
+Use the output as the only source of truth for pysepal names and import paths.
+If the script fails, ask the user for the correct pysepal repo path.
 
-It lists the Solara layer, which holds the `VuetifyTemplate` widgets too
-(FileInput, LocaleSelect).
+It lists the exports of `pysepal.solara` (sessions, `get_current_*`, theme),
+`pysepal.solara.notifications`, `pysepal.i18n` and `pysepal.mapping`
+(`SepalMap`), then every module under `pysepal/solara/components`, which holds
+the `VuetifyTemplate` widgets too (FileInput, LocaleSelect).
 
 ## GEE Async Pattern (Session-Backed)
 
@@ -94,6 +96,14 @@ async def gee_job(request):
 - `await gee_interface.*_async(...)` for all Earth Engine calls
 - `asyncio.to_thread(...)` only for non-GEE blocking work (file I/O, CPU)
 - Pass the same `gee_interface` instance down to child components and `SepalMap`
+- Never run Earth Engine through the global `ee` module (`.getInfo()`,
+  `ee.data.*`, `ee.batch`, a task's `.start()`): in a shared container it holds
+  the platform's credentials, not the user's. Every call that runs goes through
+  `get_current_gee_interface()` under `@with_sepal_sessions`. The global `ee`
+  only builds expressions; pysepal's map and AOI components load it with
+  `pysepal.scripts.utils.init_ee()`. Do not call `ee.Initialize()`; call
+  `init_ee()` once only if the app builds `ee` objects before any of those
+  components runs.
 
 ## Solara Component Rules
 
@@ -186,9 +196,10 @@ Give an element all its slots on its first render. The browser does not draw a
 slot that is added to an element after it mounted, although Python shows it in
 `v_slots`. A test that walks `v_slots` does not see the difference.
 
-A `v.Card` has elevation 2 by default. Kept from a widget layout around a single
-field, it shows as a shadow strip in the light theme (hard to see in dark). Use
-`elevation=0` for content cards in steps and dialogs.
+A `v.Card` is `variant="elevated"` by default, so it has a shadow. Kept from a
+widget layout around a single field, it shows as a shadow strip in the light
+theme (hard to see in dark). Use `variant="flat"` (or `elevation=0`) for content
+cards in steps and dialogs.
 
 ### MapApp layout
 
@@ -199,29 +210,35 @@ Steps and panel sections are plain dicts; a
 `@solara.component` tiles and `solara.Button(..., on_click=...)` go straight in.
 
 ```python
-from pysepal.solara import get_current_theme_state
+from pysepal.mapping import SepalMap
+from pysepal.solara import get_current_gee_interface, get_current_theme_state
 from pysepal.solara.components.map_app import MapApp
+
+from component.message import messages, msg
 
 # Scope-keyed theme state — the shell's built-in toggle and the map follow it
 theme_state = get_current_theme_state()
-sepal_map = SepalMap(fullscreen=True, theme_state=theme_state, gee=True)
+gee_interface = get_current_gee_interface()
+# Built once per session interface, not on every render
+sepal_map = solara.use_memo(
+    lambda: SepalMap(gee_interface=gee_interface, fullscreen=True, theme_state=theme_state),
+    [id(gee_interface)],
+)
 
 MapApp(
-    app_title="My App",
+    app_title=msg("app.title"),
     app_icon="mdi-earth",
     main_map=[sepal_map],
     steps_data=[
-        {"id": 1, "name": "AOI", "icon": "mdi-map",
+        {"id": 1, "name": msg("steps.aoi"), "icon": "mdi-map",
          "display": "step",  # or "dialog"
          "content": AoiStep()},
     ],
     theme_state=theme_state,
     locales=messages.available_locales(),  # the built-in language selector
-    right_panel_config={"title": "Tools", "icon": "mdi-cog", "width": 400},
+    right_panel_config={"title": msg("panel.title"), "icon": "mdi-cog", "width": 400},
     right_panel_content=[
-        {"title": "Section", "icon": "mdi-cog", "content": [LayerControls()],
-         # Static guidance belongs here, not in a solara.Info alert.
-         "description": "Shown under the section title."},
+        {"title": msg("section.layers"), "icon": "mdi-layers", "content": [LayerControls()]},
     ],
     # Pinned under the scrolling sections, e.g. a persistent action bar.
     right_panel_footer=[ActionBar()],
@@ -229,7 +246,9 @@ MapApp(
 )
 ```
 
-`fullscreen=True` on the map is what makes it fill the shell. The shell has no
+`fullscreen=True` on the map is what makes it fill the shell. A panel or a
+section also takes a `description`, a line of static text under its title. It is
+optional: give one only when the app really needs it. The shell has no
 `model=`, `theme_toggle=` or `language_selector=`: the toggle and the selector
 are built in. It owns its state, so a value passed on every render does not undo
 what the user did; only a change of the value is an instruction. To follow or
@@ -264,8 +283,7 @@ reactive. Showing it again then needs no Earth Engine request. Reset `shown` in
 an effect on the input the layer depends on, if a new input must show the layer
 again.
 
-`SepalMap` takes the theme through `theme_state=`; `theme_toggle=` was removed
-in 5.0.
+`SepalMap` takes the theme through `theme_state=` (it has no `theme_toggle=`).
 
 ### Reference templates
 
@@ -284,10 +302,8 @@ new app to see the patterns in action:
 ### Dialogs inside MapApp content
 
 An `rv.Dialog` inside `right_panel_content` or `steps_data` mounts when it
-opens; it does not need `eager=True`. The removed Vue `MapApp` embedded content
-through `<jupyter-widget>`, where it did. Drop `eager=True` when you move an
-app: an eager dialog is built with the page, so its tasks run at page load,
-once per session, not on each open.
+opens, so do not pass `eager=True`: an eager dialog is built with the page, and
+its tasks run at page load, once per session, not on each open.
 
 ### value/on_value pattern
 
@@ -356,11 +372,11 @@ from pysepal.solara.notifications import use_notifications
 def MyComponent():
     notifications = use_notifications()
 
-    # Toasts (auto-dismiss after 3s, click to dismiss; errors stay until closed or a new task starts)
-    notifications.success("Done!")
-    notifications.error("Failed!")
-    notifications.warning("Check config")
-    notifications.info("Processing...")
+    # Toasts come from an event handler or a task, never from the render body.
+    # They auto-dismiss after 3s; errors stay until closed or a new task starts.
+    def save():
+        ...
+        notifications.success("Saved")  # also .error / .warning / .info
 
     # Task tracking (shows in pill + logger)
     async def process():
@@ -372,7 +388,11 @@ def MyComponent():
             task.step("Finalizing...")
         notifications.success("Complete!")
 
-    solara.lab.use_task(process, dependencies=None, raise_error=False)
+    task = solara.lab.use_task(
+        process, dependencies=None, raise_error=False, prefer_threaded=False
+    )
+    solara.Button("Save", on_click=save)
+    # start `task` from a TaskButtonComponent: see "Async Button Pattern"
 ```
 
 **Outside components** (scripts, decorators, background threads):
@@ -402,8 +422,7 @@ with track_task("Exporting", total_steps=2) as task:
 
 - `NotificationProvider` must be mounted BEFORE components that call
   `use_notifications()`. Without one the hook raises
-  `NotificationProviderError` (pysepal 4.0; it used to return a silent
-  `NoopNotifier`).
+  `NotificationProviderError`.
 - "Before" means **earlier in render order**, and a component can never provide
   for itself. The bus is created when the provider _element renders_, which is
   after the body that created it has finished, so this raises:
@@ -450,8 +469,8 @@ with track_task("Exporting", total_steps=2) as task:
   `--sepal-right-panel-width`, `--sepal-drawer-width`,
   `--sepal-bottom-reserved`). No DOM polling. Mount `NotificationProvider()`
   and the legend next to the shell and they follow it.
-- `@catch_errors` was removed in 5.0 with sepalwidgets. Catch the error in the
-  task and publish it through the notification API.
+- Catch an error in the task and publish it through the notification API;
+  pysepal has no error-catching decorator.
 
 **Events go to the bus; state stays on the page.** A reason that holds until the
 user changes something, such as why an action is disabled, is state:
@@ -520,8 +539,7 @@ ExportLauncher(sources=sources, button_text=True)
   `"KMZ"`. The constants `DEFAULT_IMAGE_FILE_FORMAT`,
   `DEFAULT_TABLE_FILE_FORMAT`, and the `value` fields of
   `TABLE_FILE_FORMATS` already use canonical strings.
-- `ee-client >= 2.5.2` is required (pyproject.toml enforces). 2.5.1 had a
-  table-to-asset serializer bug.
+- Do not pin `ee-client` in the app: pysepal sets its floor.
 - SEPAL-workspace target is auto-disabled when no session-backed
   `SepalClient` is available — don't pass one explicitly in normal apps,
   `use_export_dialog` picks it up via `get_current_sepal_client()`.
@@ -552,7 +570,7 @@ from the package itself:
   reactive dialog state and the `solara.lab.use_task` runner
 - `export/dialog.py` — `ExportDialog` modal UI
 - `export/launcher.py` — `ExportLauncher` one-button entry point
-- `export/__init__.py` — public import surface + `ExportDataComponent`
+- `export/__init__.py` — the public import surface
 
 **Testing pattern:** pure-function helpers test normally; render-tree
 tests must wrap `.widget(...)` in `asyncio.run(...)` so
@@ -592,7 +610,8 @@ needs `map_.gee == gee`; otherwise it raises `ValueError`.
 ### Blocking I/O in Components
 
 Never do blocking file I/O inside `use_effect` — it freezes the UI.
-Use `use_task` + `asyncio.to_thread` instead. Read
+Use `use_task` + `asyncio.to_thread` instead; for user files, the filesystem's
+`*_async` methods already run in a thread (see "File Selection"). Read
 `docs/guides/solara-gee-patterns.md` § "Blocking I/O
 in Solara Components" for the pattern.
 
@@ -610,10 +629,15 @@ pysepal 5 runs on ipyvuetify 3 (Vuetify 3, Vue 3) only. Write the app's own
   `variant="text"` / `"outlined"` / `"flat"` (not `text` / `outlined` /
   `depressed`), icon `start` (not `left`). A text field defaults to `filled`;
   pass `variant="underlined"` or `"outlined"`.
-- Components: no `v-list-item-content`, `v-list-item-icon`, `v-flex`,
-  `v-tabs-items`; `v-expansion-panel-title` / `-text` replace `-header` /
-  `-content`. A removed class raises `AttributeError` in Python. An unknown
-  prop is dropped with only a `DeprecationWarning`.
+- Components: no `v-list-item-content`, `v-list-item-icon`,
+  `v-list-item-group`, `v-flex`, `v-tabs-items`; `v-expansion-panel-title` /
+  `-text` replace `-header` / `-content`. A removed class raises
+  `AttributeError` in Python. An unknown prop is dropped with only a
+  `DeprecationWarning`.
+- A dark component takes `theme="dark"`, not `dark`.
+- In a `.vue` template (Vue 3), a component's `v-model` is the `modelValue` prop
+  and the `update:modelValue` event, not `value` / `input`; `$listeners` is
+  gone (listeners are in `$attrs`).
 - Activator slots bind `props`: `v-bind="props"` in a template,
   `v_bind="x.props"` on a Python widget.
 - Select and autocomplete items: `{"title", "value"}`, a header
@@ -774,9 +798,9 @@ tables, default export names (asset names cannot hold accents) and the metadata
 written into exported images stay in English in every locale. Keep the English
 names in a constant and translate only the display labels from it.
 
-**Migrating a 3.x app:**
+**Moving from `Translator`:**
 
-| 3.x                                            | 4.0                                                |
+| `Translator`                                   | pysepal 5                                          |
 | ---------------------------------------------- | -------------------------------------------------- |
 | `ms = Translator(folder, target=locale)`       | `messages = catalog(folder)`; `msg = messages.msg` |
 | `ms.section.key`                               | `msg("section.key")`                               |
@@ -785,9 +809,11 @@ names in a constant and translate only the display labels from it.
 | `use_locale()`, `LocaleState`, `locale_state=` | `current_locale()` / `set_locale()`                |
 | `language_selector=[LocaleSelect(...)]`        | `locales=messages.available_locales()`             |
 
-All four `demo_apps/` are translated (en, es, fr); `solara_raster_app` shows
-plural nodes. Full text: `docs/source/tutorials/translate-app.rst` and
-`docs/guides/migration-v4.md` § 6.
+All six `demo_apps/` are translated (en, es, fr); `solara_raster_app` and
+`solara_vector_app` show plural nodes. Full text:
+`docs/source/tutorials/translate-app.rst`. For the rest of a 3.x app (sessions,
+locale), read
+[migration-v4.md at v4.4.1](https://github.com/openforis/pysepal/blob/v4.4.1/docs/guides/migration-v4.md).
 
 ## File Selection
 
@@ -796,7 +822,7 @@ One component covers both filesystems and both counts:
 | Need              | Use                                                      |
 | ----------------- | -------------------------------------------------------- |
 | One path          | `FileInputComponent`                                     |
-| Several paths     | `FileInputComponent(multiple=True)` (new in 4.2)         |
+| Several paths     | `FileInputComponent(multiple=True)`                      |
 | Files and folders | `FileInputComponent(multiple=True, select_folders=True)` |
 
 Read and write user files through `get_current_filesystem()` (from
@@ -814,6 +840,15 @@ fs = get_current_filesystem()  # in the render, or at the start of a task
 spec = await fs.read_json_async("module_results/my_app/aoi.json")
 async with fs.local_copy_async(path) as local:
     gdf = await asyncio.to_thread(gpd.read_file, local)
+```
+
+A relative path is taken from `fs.root`. The app writes its outputs in its own
+results folder: `mkdir` creates it with its parents, does nothing if it exists,
+and returns it as a `PurePosixPath`; `write` needs the folder to exist.
+
+```python
+results = await fs.mkdir_async("module_results/my_app")
+await fs.write_async(results / "stats.csv", csv_text, overwrite=True)
 ```
 
 `FileInputComponent` browses that same filesystem by default (pass
@@ -855,9 +890,9 @@ ECharts from a CDN at mount, and rebuilds the chart on every update. The guide's
 "Why not `solara.FigureEcharts`?" section holds the full comparison — read it
 before re-opening the question when an upstream release touches that component.
 
-A chart follows the size of its container by itself since ipecharts 1.4.2, also
-in a container that changes width or starts hidden (a map `MenuControl`).
-Require `ipecharts>=1.4.2` and write no resize code.
+With `ipecharts>=1.4.2` a chart follows the size of its container by itself,
+also in a container that changes width or starts hidden (a map `MenuControl`).
+Require that version in the app and write no resize code.
 
 Read `docs/guides/ipecharts.md` before creating any
 chart. It covers both approaches (`EChartsRawWidget` for quick prototypes,
@@ -881,7 +916,9 @@ EChartsWidget.element(option=option, style={"height": "300px"})
 ## Logging
 
 Call `setup_logging("APP", config_path=...)` from `pysepal.logger` first in the
-entry point, before `init_ee()`. Name module loggers `APP.<area>` so they
+entry point, before `setup_solara_server()`; without `config_path` it reads
+`logging_config.toml` next to the caller. Set levels in that file, not with
+`setLevel` in code. Name module loggers `APP.<area>` so they
 inherit its level and handler, and add a `[loggers.pysepal]` table to the TOML to
 see pysepal's own logs. `eeclient` at DEBUG logs every request: noisy, but the
 quickest way to count requests while you click through the app.
@@ -946,16 +983,19 @@ start/cancel/start cycle hits a second loop → RuntimeError.
 
 - Set `prefer_threaded=False` on the `use_task` — this runs the coroutine on
   Solara's stable kernel event loop instead of a throwaway per-task loop
-- Move `add_ee_layer` into the async task via `asyncio.to_thread`:
+- Add the layer from the task with the async method:
   ```python
-  await asyncio.to_thread(map_.add_ee_layer, fc, vis, "aoi", autocenter=True)
+  await map_.add_ee_layer_async(fc, vis, "aoi", autocenter=True)
   ```
 
 ### Excessive "Closing GEEInterface..." log messages
 
 **Cause:** A helper like `process_admin()` is called without `gee_interface=`,
 so it creates a throwaway `GEEInterface()` per call — each with its own event
-loop + daemon thread. When GC collects them, `__del__` logs the close.
+loop + daemon thread. When GC collects them, `__del__` logs the close. This
+happens in Voila, a notebook or a sandbox; in a shared container the same call
+raises `SepalSessionError`, because the process has no credentials of its own
+for the user.
 
 **Fix:** Pass the shared session interface to all helpers that accept one:
 
@@ -970,9 +1010,11 @@ result = await process_admin(
 
 ### `TypeError: n[o].bind is not a function`
 
-**Cause:** Object-style Vue watchers on Python-synced props in VuetifyTemplate.
+**Cause:** an object-style Vue watcher (`{ immediate: true, handler }`) on a
+Python-synced trait in a `VuetifyTemplate`.
 
-**Fix:** Use simple function watchers, `mounted()` instead of `immediate: true`.
+**Fix:** write the watcher as a plain function, `foo(value) { ... }`, and do the
+first run from `mounted()`.
 
 Reference: `docs/guides/ipyvuetify-widgets.md`
 
@@ -986,11 +1028,11 @@ Reference: `docs/guides/ipyvuetify-widgets.md`
 
 ### `Collection.loadTable: Expected asset to be a Collection, found 'Image'`
 
-**Cause:** `ee.FeatureCollection(asset_id)` called on an IMAGE asset, usually
-from a race condition where `selected_column` holds a stale non-"ALL" value
-after `asset_id` changed.
+**Cause:** the app's code built `ee.FeatureCollection(asset_id)` on an image
+asset, often from a column or value that still belongs to the previous asset.
 
-**Fix:** Guard column/value operations on `asset_type.value == "TABLE"`.
+**Fix:** check the asset type before treating it as a table, and clear the
+dependent column and value when the asset changes.
 
 ## Component Naming Convention
 
@@ -1008,27 +1050,31 @@ Solara components use `OriginalName + Component` suffix:
 | `MapApp`, `ThemeToggle`   | `pysepal.solara.components.map_app`       |
 | `NotificationProvider`    | `pysepal.solara.notifications`            |
 
-`AoiView` and `MapApp` keep their legacy names. Run discovery for the full
-current list — do not rely on this table.
+`AoiView` and `MapApp` have no suffix. Run discovery for the full current list
+— do not rely on this table.
 
 ## Guides (read when needed)
 
 ### pysepal guides (`docs/guides/`)
 
-| Guide                        | When to read                                                                      |
-| ---------------------------- | --------------------------------------------------------------------------------- |
-| `solara-gee-patterns.md`     | Any GEE work in Solara                                                            |
-| `solara-app-builder.md`      | Scaffolding or restructuring an app                                               |
-| `solara-export.md`           | Adding export to EE asset / Drive / SEPAL workspace                               |
-| `solara-mapapp-component.md` | Every `MapApp` argument; moving from the removed `MapApp.element`                 |
-| `migrating-to-pysepal-5.md`  | Replacing a removed widget; Vuetify 3 spellings; the `pysepal<5` pin              |
-| `solara-migration.md`        | Converting ipyvuetify widget to Solara                                            |
-| `ipyvuetify-widgets.md`      | Writing a `component_vue` / `v.VuetifyTemplate`: template rules, data, events     |
-| `ipecharts.md`               | Creating charts/graphs (ipecharts is the standard for pysepal apps)               |
-| `local-tile-servers.md`      | Serving localtileserver / vectortileserver tiles to the browser                   |
-| `migration-notes-v3.4.md`    | Auditing an existing app for stale patterns                                       |
-| `migration-v4.md`            | Moving a 3.x app to 4.0: sessions, locale, `catalog()`                            |
-| `solara-upstream.md`         | What an upstream Solara release means for pysepal; why the pin sits where it does |
+| Guide                          | When to read                                                                  |
+| ------------------------------ | ----------------------------------------------------------------------------- |
+| `solara-gee-patterns.md`       | Any GEE work in Solara                                                        |
+| `solara-app-builder.md`        | Scaffolding or restructuring an app                                           |
+| `solara-export.md`             | Adding export to EE asset / Drive / SEPAL workspace                           |
+| `solara-mapapp-component.md`   | Every `MapApp` argument; moving from the removed `MapApp.element`             |
+| `migrating-to-pysepal-5.md`    | Replacing a removed widget; Vuetify 3 spellings; the `pysepal<5` pin          |
+| `solara-component-patterns.md` | Writing a Solara component: hooks, state, async work, events                  |
+| `solara-notifications.md`      | Async work, task progress, toasts, `NotificationProvider` placement           |
+| `ipyvuetify-widgets.md`        | Writing a `component_vue` / `v.VuetifyTemplate`: template rules, data, events |
+| `ipecharts.md`                 | Creating charts/graphs (ipecharts is the standard for pysepal apps)           |
+| `local-tile-servers.md`        | Serving localtileserver / vectortileserver tiles to the browser               |
+| `browser-testing.md`           | Checking a page in a headless browser: console errors, screenshots            |
+
+`docs/maintainers/solara-upstream.md` explains what an upstream Solara release
+means for pysepal and why the pin sits where it does. For a 3.x app, read
+[migration-v4.md at v4.4.1](https://github.com/openforis/pysepal/blob/v4.4.1/docs/guides/migration-v4.md)
+first.
 
 Tutorial: `docs/source/tutorials/translate-app.rst` — writing catalogues,
 plural nodes, `check()`.
@@ -1071,7 +1117,7 @@ When invoked with `/pysepal audit`, check the current project for:
 - [ ] A component published for reuse calling `use_notifications()` without `required=False` (it raises when rendered outside an app shell)
 - [ ] `NotificationProvider()` mounted in the same component body that calls `use_notifications()`, or after it (the bus exists only once the provider element has rendered, so both raise)
 - [ ] A dual-entrypoint app mounting `NotificationProvider()` only in `Page` (the Voila `ui.ipynb` displays the shared component directly, so that path has no provider and raises)
-- [ ] `get_scoped_state()` / `has_scoped_state()` / `clear_scoped_state()` or `pysepal.solara.ui_state` (removed in 4.0; the theme is a kernel store, read it with `get_current_theme_state()`)
+- [ ] `get_scoped_state()` / `has_scoped_state()` / `clear_scoped_state()` or `pysepal.solara.ui_state` (gone; the theme is a kernel store, read it with `get_current_theme_state()`)
 - [ ] Reading `bus.toasts.value` or `bus.tasks.value` in a Solara render body (use `Reactive.subscribe()` in `use_effect` to avoid triggering parent re-renders)
 - [ ] Manual `ThemeToggle()` + `theme.observe(...)` wiring, or `theme_toggle=` on `SepalMap` / `MapApp` (use `get_current_theme_state()` + `theme_state=`)
 - [ ] `Translator(...)`, `from component.message import ms`, or `ms.` attribute lookups (use `catalog()` + `msg("dotted.key")`)
@@ -1080,7 +1126,7 @@ When invoked with `/pysepal audit`, check the current project for:
 - [ ] `"layer(s)"`-style strings where a plural node with `count=` belongs
 - [ ] `msg()` called inside `asyncio.to_thread` or an executor worker (return a key + named values; translate in the UI context)
 - [ ] No test asserting `messages.check() == ()`
-- [ ] A `pysepal.sepalwidgets` import (`sw.*`, `vue_app.MapApp`, `vue_app.ThemeToggle`, `vue_app.LocaleSelect`), `pysepal.aoi.AoiTile` / `pysepal.aoi.AoiView`, `pysepal.planetapi.PlanetView`, `mapping.AoiControl`, `thread_controller`, `@catch_errors` or `@loading_button` (removed in 5.0; see `migrating-to-pysepal-5.md`)
+- [ ] A `pysepal.sepalwidgets` import (`sw.*`, `vue_app.MapApp`, `vue_app.ThemeToggle`, `vue_app.LocaleSelect`), `pysepal.aoi.AoiTile` / `pysepal.aoi.AoiView`, `pysepal.planetapi.PlanetView`, `mapping.AoiControl`, `thread_controller`, `@catch_errors` or `@loading_button` (pysepal 5 has none; see `migrating-to-pysepal-5.md`)
 - [ ] `MapApp(model=...)`, `theme_toggle=` or `language_selector=` (the native `MapApp` has none: use `current_step` / `on_current_step`, `step_open` / `on_step_open`, `theme_state=`, `locales=`)
 - [ ] Vuetify 2 props or components in the app's own `rv.*`, `solara.v` or `.vue` code (`dense`, `small`, `outlined`, `text=True`, `v-list-item-content`, `ExpansionPanelHeader`, activator `on`, select items with `text`), or a leftover `IPYVUETIFY_V3` branch (pysepal 5 is Vuetify 3 only)
 - [ ] An app used as a JupyterLab notebook that requires pysepal 5 where the Jupyter server still has ipyvuetify 1
@@ -1090,6 +1136,12 @@ When invoked with `/pysepal audit`, check the current project for:
 - [ ] An action button hidden until its inputs exist, instead of rendered disabled
 - [ ] One outlined alert per item for persistent reasons, instead of one tonal alert per section or a field hint
 - [ ] A slot (`v_slots`) added after the element mounted (the browser does not draw it)
+- [ ] Earth Engine run through the global `ee` (`.getInfo()`, `ee.data.*`, `ee.batch`, `.start()`) or an `ee.Initialize()` in app code (calls go through `get_current_gee_interface()` under `@with_sepal_sessions`)
+- [ ] A `SepalMap(...)` built in the render without `solara.use_memo` (a new map on every render)
+- [ ] `ExportDataComponent` (a deprecated wrapper; use `ExportLauncher`, see `solara-export.md`)
+- [ ] An `ee-client`, `ipyvuetify` or `solara` pin in the app (pysepal sets their floors)
+- [ ] `eager=True` on a dialog inside `MapApp` content (its tasks run at page load)
+- [ ] A panel or section `description` that repeats what the controls already say (it is optional)
 
-Read `docs/guides/migration-notes-v3.4.md` for the
-full breaking changes list.
+Read `docs/guides/migrating-to-pysepal-5.md` for the full list of what pysepal 5
+removed and what replaces it.

@@ -30,9 +30,10 @@ For app architecture:
 - `docs/guides/solara-app-builder.md`
 - `docs/guides/solara-gee-patterns.md` for async GEE work
 - `docs/guides/solara-notifications.md` when the app has async work, task progress, toasts, or `MapApp`
+- `docs/guides/solara-component-patterns.md` for hooks, state and async patterns inside components
 - `docs/guides/solara-export.md` when the app produces `ee.Image` or `ee.FeatureCollection` layers users can export
 - `docs/guides/solara-mapapp-component.md` when the app uses `MapApp`
-- `docs/guides/migrating-to-pysepal-5.md` when the app imports `pysepal.sepalwidgets` or other names removed in 5.0, or has Vuetify 2 code
+- `docs/guides/migrating-to-pysepal-5.md` when the app imports `pysepal.sepalwidgets` or another name pysepal 5 no longer has, or has Vuetify 2 code
 - `docs/guides/ipyvuetify-widgets.md` when creating or extending `VuetifyTemplate`/Vue-backed widgets
 
 For repo-specific defaults and scaffold workflow:
@@ -47,39 +48,52 @@ For repo-specific defaults and scaffold workflow:
 
 - New Solara apps use `solara.reactive()` AppState.
 - The map shell is `MapApp(...)` from `pysepal.solara.components.map_app`.
-- pysepal 5 is Vuetify 3 only. Never scaffold `pysepal.sepalwidgets`: it was removed in 5.0.
+- pysepal 5 is Vuetify 3 only and has no `pysepal.sepalwidgets`: build the UI from the Solara components.
 - Write the app's own `rv.*`, `solara.v` and `.vue` code for Vuetify 3 (`size="small"`, `density="compact"`, `variant=...`), with no `IPYVUETIFY_V3` branch; see "Vuetify 3" in the `pysepal` skill.
 - A Voila app in SEPAL's app catalog brings its own widget frontend (SEPAL's Voila loads the extensions from the app's environment), so it can require pysepal 5 as soon as its code is ready.
 - New GEE flows use `solara.lab.use_task(..., prefer_threaded=False)`.
 - Retrieve session-bound interfaces inside components with `get_current_gee_interface()` and related getters.
 - An app needing neither GEE, `SepalClient` nor Drive omits `@with_sepal_sessions` and keeps `setup_sessions()`; see "Apps that don't use Earth Engine" in `docs/guides/solara-app-builder.md`.
 - Never construct a bare `GEEInterface()` in a container app: it raises `SepalSessionError` in a per-connection runtime. Pass `gee_interface=get_current_gee_interface()` to `SepalMap`, `AoiModel`, asset inputs and `process_admin`, or `SepalMap(gee=False)` when the map has no Earth Engine layers.
-- GEE/container apps use the session `SepalClient` for all runtime user-file reads, writes, listing, and directory creation.
-- Do not write user data to the container filesystem, and do not use `Path`, `os`, `shutil`, `glob`, or `open()` to walk/read/write user workspace files in Solara container apps.
+- Every app reads, writes, lists and creates user files through `get_current_filesystem()`; see "User File Rules".
+- Never use `Path`, `os`, `shutil`, `glob` or `open()` on user files, and never `SepalClient.files`.
+- Route every user-facing string through `msg()` from `component/message` (a `catalog()`), and give `MapApp` `locales=messages.available_locales()`.
+- Never run Earth Engine through the global `ee` (`.getInfo()`, `ee.data.*`, `ee.batch`) and never call `ee.Initialize()`: every call goes through `get_current_gee_interface()` under `@with_sepal_sessions`. The global `ee` only builds expressions, and pysepal's map and AOI components load it.
 - Do not scaffold new traitlets `.observe()` architectures as the primary pattern for new apps.
 - Do not scaffold `gee_interface.create_task()` as the default for new Solara GEE apps.
 - Use the live pysepal source tree to confirm component names and APIs before writing imports.
 
 ## User File Rules
 
-For GEE/container apps, the SEPAL user workspace is remote from the container
-process. Always pass `get_current_sepal_client()` into models, widgets, and
-scripts that handle user files, and use:
+`fs = get_current_filesystem()` (from `pysepal.solara`) holds the current
+user's files in every runtime: the home folder in Voila, a notebook or a SEPAL
+sandbox, and the user's SEPAL workspace through their session in a shared
+container. Call it in the render or at the start of a task, and pass `fs` to the
+scripts that need it:
 
-- `sepal_client.files.list(folder, extensions=...)` to browse user folders
-- `sepal_client.files.read_bytes(...)`, `.read_text(...)`, or `.read_json(...)`
-  to read user files
-- `sepal_client.files.write(path, content, overwrite=...)` to write generated
-  user files
-- `sepal_client.files.mkdir(path, parents=True)` to create user folders
-- `sepal_client.results_path` as the base for module-owned outputs under
-  `module_results/<module_name>`
+- `fs.list(folder, extensions=[...])` to browse a folder
+- `fs.read_bytes(path)`, `fs.read_text(path)` or `fs.read_json(path)` to read a
+  file
+- `fs.write(path, content, overwrite=...)` to write a file in an existing folder
+- `fs.mkdir(path)` to create a folder (and its parents); it returns the folder
+  as a `PurePosixPath`
+- `with fs.local_copy(path) as local:` for a reader that only opens local files,
+  such as `gpd.read_file` (a shapefile brings its sidecar files)
+- an `*_async` twin of each, for a `use_task` body
 
-Do not branch on `DEPLOY_ENV` or local/dev mode to write user data with
-`Path.mkdir`, `Path.open`, `Path.write_text`, `os.listdir`, `os.walk`, `glob`,
-or similar filesystem APIs. Those APIs target the container filesystem, not the
-authenticated user's SEPAL files. Container-local access is only acceptable for
-read-only packaged assets, templates, and application source files.
+Paths are absolute under `fs.root` (`/home/sepal-user` on SEPAL), and a
+relative path is taken from the root. The app's outputs go in its results
+folder:
+
+```python
+results = fs.mkdir("module_results/<module_name>")
+fs.write(results / "report.csv", csv_text, overwrite=True)
+```
+
+Do not branch on a deploy or local mode to write user data with `Path`, `os`,
+`shutil`, `glob`, `open()` or `SepalClient.files`: one `fs` code path serves
+every runtime. Container-local access is only for read-only packaged assets,
+templates and the app's own source files.
 
 ## Notification Rules
 
@@ -108,8 +122,7 @@ When a new pysepal Solara app produces GEE-backed layers users may want to take 
 - let the dialog publish toasts through the mounted `NotificationProvider`; do not add inline success/error widgets alongside it
 - do not build a second custom export UX unless the dialog genuinely cannot cover the requirements; if customization is needed, prefer `use_export_dialog(...)` + `ExportDialog(controller=...)` over re-implementing submission logic
 - use canonical file-format values (`"GEO_TIFF"`, `"GEO_JSON"`, `"SHP"`, `"CSV"`, `"KML"`, `"KMZ"`) at the pysepal to ee-client boundary
-- match pysepal's own `ee-client>=3.2.1,<4` floor in the app's pyproject rather
-  than pinning an older ee-client
+- do not pin `ee-client` in the app: pysepal sets its floor
 
 ## App Shell Guidance
 
@@ -128,7 +141,7 @@ Default placement:
 3. Read the guides above before scaffolding.
 4. Choose the default file set from `references/file-matrix.md`.
 5. Build a runnable base scaffold first.
-6. Map notebook or legacy logic into `component/model`, `component/tile`, `component/widget`, `component/scripts`, `component/parameter`, and `component/message`.
+6. Map notebook or existing app logic into `component/model`, `component/tile`, `component/widget`, `component/scripts`, `component/parameter`, and `component/message`.
 7. Add notifications using the default rules when the app has async work.
 8. Run through `references/validation-checklist.md` before handoff.
 

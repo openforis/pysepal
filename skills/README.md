@@ -38,12 +38,16 @@ pysepal installed in the app's environment before relying on API details.
 
 ## Contributing
 
-Symlink the skill directories into `~/.claude/skills/` instead of installing the
-plugin, so edits are live without a reinstall:
+Symlink the skill directories into a test app's `.claude/skills/` instead of
+installing the plugin, so edits are live without a reinstall. Keep them at project
+scope there too, never in `~/.claude/skills/`:
 
 ```bash
-ln -s "$PWD/skills/pysepal" ~/.claude/skills/pysepal
-ln -s "$PWD/skills/pysepal-app" ~/.claude/skills/pysepal-app
+PYSEPAL="$PWD"
+cd path/to/test-app
+mkdir -p .claude/skills
+ln -s "$PYSEPAL/skills/pysepal" .claude/skills/pysepal
+ln -s "$PYSEPAL/skills/pysepal-app" .claude/skills/pysepal-app
 ```
 
 Validate the manifests and skills before opening a pull request:

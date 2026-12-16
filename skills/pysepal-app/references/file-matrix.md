@@ -10,7 +10,8 @@ Generate these for both app families:
 - `sepal_environment.yml`
 - `.pre-commit-config.yaml`
 - `component/model/state_manager.py`
-- `component/message/`
+- `component/message/__init__.py` and `component/message/en/app.json`, from
+  `assets/shared/message/`
 - `component/tile/`
 - `component/widget/`
 - `component/scripts/`

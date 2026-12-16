@@ -16,3 +16,7 @@ Use this outline only when the user explicitly wants a notebook or Voila entrypo
 - Keep state in `component/model/state_manager.py`.
 - Avoid burying business logic directly in notebook cells.
 - If the app can run cleanly from `app.py`, prefer that and make the notebook a thin wrapper.
+- The component the notebook displays mounts `NotificationProvider()` itself and
+  calls `use_notifications()` only in its children. A notebook has no `Page` to
+  mount the provider, so without it the hook raises `NotificationProviderError`
+  (see `demo_apps/solara_map_app/app.py` and `ui.ipynb`).
