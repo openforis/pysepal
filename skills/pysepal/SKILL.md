@@ -918,11 +918,12 @@ quickest way to count requests while you click through the app.
 **Cause:** a conditional sibling appeared before it and remounted it. The task
 keeps running unseen. **Fix:** see "Keep stateful siblings in place with keys".
 
-### `ImportError` from `pysepal.sepalwidgets`, `AttributeError: ... was removed in pysepal 5.0`, or `AttributeError: module 'ipyvuetify' has no attribute ...`
+### `ImportError: ... was removed in pysepal 5.0`, or `AttributeError: module 'ipyvuetify' has no attribute ...`
 
 **Cause:** the app runs pysepal 5 (ipyvuetify 3). sepalwidgets, `AoiTile`,
-`AoiView` from `pysepal.aoi`, `PlanetView`, `AoiControl` and Vuetify 2
-components such as `ListItemContent` do not exist there. **Fix:** move the code
+`AoiView` from `pysepal.aoi`, `PlanetView`, `AoiControl`, `loading_button`,
+`catch_errors` and Vuetify 2 components such as `ListItemContent` do not exist
+there. **Fix:** move the code
 to the Solara components and Vuetify 3 (`docs/guides/migrating-to-pysepal-5.md`),
 or pin `pysepal<5` until it is ready.
 

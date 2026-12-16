@@ -17,6 +17,7 @@ import tomli
 from anyascii import anyascii
 from deprecated.sphinx import deprecated, versionadded
 
+from pysepal._removed import removed_name_error
 from pysepal._sepal_widget import SepalWidget
 
 # check_input takes a `msg` parameter, which shadows the lookup.
@@ -422,3 +423,16 @@ def get_changelog(repo_folder: Pathlike = Path.cwd()) -> str:
 need_ee = deprecated(version='3.0', reason="use pysepal.scripts.decorator.need_ee instead")(sd.need_ee)
 switch = deprecated(version='3.0', reason="use pysepal.scripts.decorator.switch instead")(sd.switch)
 # fmt: on
+
+
+# Removed in 5.0 with sepalwidgets, and what replaces them.
+_REMOVED = {
+    "catch_errors": "a try/except that reports through pysepal.solara.notifications",
+    "loading_button": "pysepal.solara.components.task_button.TaskButtonComponent",
+}
+
+
+def __getattr__(name: str):
+    if name in _REMOVED:
+        raise removed_name_error(__name__, name, _REMOVED[name])
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

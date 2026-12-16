@@ -14,6 +14,7 @@ from typing import Any, List
 
 from deprecated.sphinx import versionadded
 
+from pysepal._removed import removed_name_error
 from pysepal.scripts.gee import init_ee, need_ee  # noqa: F401 - backward compatibility
 
 
@@ -109,3 +110,16 @@ def switch(
         return wrapper_switch
 
     return decorator_switch
+
+
+# Removed in 5.0 with sepalwidgets, and what replaces them.
+_REMOVED = {
+    "catch_errors": "a try/except that reports through pysepal.solara.notifications",
+    "loading_button": "pysepal.solara.components.task_button.TaskButtonComponent",
+}
+
+
+def __getattr__(name: str):
+    if name in _REMOVED:
+        raise removed_name_error(__name__, name, _REMOVED[name])
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

@@ -30,8 +30,8 @@ widget layer, `pysepal.sepalwidgets`, which worked only on ipyvuetify 1
 An old import now fails with a message that points here:
 
 - `import pysepal.sepalwidgets` raises an `ImportError`;
-- `pysepal.aoi.AoiView` and the other removed names raise an `AttributeError`
-  that names the replacement.
+- `pysepal.aoi.AoiView` and the other removed names raise an `ImportError`
+  that names the replacement, also through `from pysepal.aoi import AoiView`.
 
 These stay:
 
