@@ -20,6 +20,10 @@ widget layer, `pysepal.sepalwidgets`, which worked only on ipyvuetify 1
   you.
 - The `catch_errors` and `loading_button` decorators in
   `pysepal.scripts.decorator`, and their old aliases in `pysepal.scripts.utils`.
+- The flat export modules (`pysepal.solara.components.export_dialog`,
+  `export_hook`, `export_models`, `export_engine`, `export_launcher` and
+  `export_taskmanager`), deprecated since 4.3: import from
+  `pysepal.solara.components.export`.
 - The `module_factory` command and the `pysepal/templates` scaffolds it copied.
 - The `sepal_ipyvuetify` command, which generated the sepalwidgets classes.
 
@@ -45,8 +49,8 @@ that reads `item["text"]` must read `item["title"]`. This covers:
 - `fetch_admin_items` in `pysepal.solara.components.aoi.admin`, which returns
   `{"title", "value"}`;
 - `get_source_items` and `get_target_items` in
-  `pysepal.solara.components.export_hook`, and `TABLE_FILE_FORMATS` in
-  `pysepal.solara.components.export_models`. A disabled item has
+  `pysepal.solara.components.export.sources`, and `TABLE_FILE_FORMATS` in
+  `pysepal.solara.components.export`. A disabled item has
   `"props": {"disabled": True}`, a header is
   `{"type": "subheader", "title": ...}` and a divider is
   `{"type": "divider", "title": ""}`.

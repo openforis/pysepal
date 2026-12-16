@@ -702,7 +702,7 @@ def test_dialog_offers_only_targets_the_backend_serves(backend, clients, expecte
     )
     assert available == expected
     items = get_target_items(None, available=available)
-    assert {item["value"] for item in items if not item["disabled"]} == expected
+    assert {item["value"] for item in items if not item["props"]["disabled"]} == expected
 
 
 def test_default_target_moves_to_an_available_one():

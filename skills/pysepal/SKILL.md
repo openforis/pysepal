@@ -537,18 +537,22 @@ ExportLauncher(sources=sources, button_text=True)
 
 **Architecture:**
 
-- `export_models.py` — `ExportSource`, `ResolvedExport`, `ExportRequest`,
+Everything lives in the `pysepal.solara.components.export` package; import
+from the package itself:
+
+- `export/models.py` — `ExportSource`, `ResolvedExport`, `ExportRequest`,
   `ExportResult`, pure helpers (`sanitize_export_name`,
   `resolve_asset_folder`, `resolve_sepal_folder`, `infer_export_kind`)
-- `export_engine.py` — pure async `submit_export_request(...)`; handles
-  folder creation, EE task submission, Drive staging for SEPAL targets,
-  cleanup
-- `export_hook.py` — `use_export_dialog(...)` controller; holds the
+- `export/engine.py` — pure async `submit_export_request(...)`; folder
+  creation, EE task submission, cleanup. `export/prepare.py` styles the
+  image, `export/drive.py` stages SEPAL exports through Drive and
+  `export/taskmanager.py` runs SEPAL TaskManager exports
+- `export/sources.py` — the dialog's source, destination and band items
+- `export/hook.py` — `use_export_dialog(...)` controller; holds the
   reactive dialog state and the `solara.lab.use_task` runner
-- `export_dialog.py` — `ExportDialog` modal UI
-- `export_launcher.py` — `ExportLauncher` one-button entry point
-- `export.py` — public import surface + legacy `ExportDataComponent` compat
-  wrapper
+- `export/dialog.py` — `ExportDialog` modal UI
+- `export/launcher.py` — `ExportLauncher` one-button entry point
+- `export/__init__.py` — public import surface + `ExportDataComponent`
 
 **Testing pattern:** pure-function helpers test normally; render-tree
 tests must wrap `.widget(...)` in `asyncio.run(...)` so

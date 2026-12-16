@@ -48,10 +48,9 @@ The public surface lives in `pysepal.solara.components.export`:
 
 Import from the package. Names it does not re-export, such as
 `BandSelectorField` or `get_target_items`, live in its submodules
-(`export.dialog`, `export.hook`, …). The old module paths
-(`pysepal.solara.components.export_dialog`, `export_hook`, `export_models`,
-`export_engine`, `export_launcher`, `export_taskmanager`) still work but warn,
-and pysepal 5 removes them: `export_<name>` becomes `export.<name>`.
+(`export.dialog`, `export.sources`, …). pysepal 5 removed the old flat module
+paths (`pysepal.solara.components.export_dialog`, `export_hook`, …):
+`export_<name>` is now `export.<name>`.
 
 Conceptually:
 

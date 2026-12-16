@@ -4,11 +4,11 @@ import asyncio
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
+import pytest
 import solara
 
 from pysepal.scripts import gee_interface as gee_interface_module
 from pysepal.scripts.gee_interface import _resolve_create_folder_paths
-from pysepal.solara.components import export_hook as export_hook_module
 from pysepal.solara.components.export import (
     DEFAULT_TABLE_FILE_FORMAT,
     ExportLauncher,
@@ -27,21 +27,23 @@ from pysepal.solara.components.export import (
     submit_export_request,
     validate_asset_id_under_root,
 )
-from pysepal.solara.components.export_dialog import (
+from pysepal.solara.components.export import hook as export_hook_module
+from pysepal.solara.components.export import sources as export_sources
+from pysepal.solara.components.export.dialog import (
     BandSelectorField,
     ExportDialog,
     ImageScaleField,
     _validation_message,
 )
-from pysepal.solara.components.export_engine import _apply_band_selection
-from pysepal.solara.components.export_hook import (
+from pysepal.solara.components.export.hook import use_export_dialog
+from pysepal.solara.components.export.prepare import select_bands
+from pysepal.solara.components.export.sources import (
     available_bands_for,
     default_bands_for,
     discover_image_bands,
     get_active_source,
     normalize_band_selection,
     resolved_default_bands,
-    use_export_dialog,
 )
 
 
@@ -92,6 +94,7 @@ def _render_preselected_dialog(
     force_asset_root=None,
     force_asset_id=None,
     gee_interface=None,
+    sepal_client=None,
 ):
     """Render ``ExportDialog`` with a source preselected and the dialog open.
 
@@ -118,6 +121,7 @@ def _render_preselected_dialog(
             sources=[source],
             gee_interface=gee_interface or MagicMock(),
             drive_interface=MagicMock(),
+            sepal_client=sepal_client,
         )
 
         def _preselect():
@@ -622,7 +626,7 @@ def test_submit_export_request_embeds_vis_params_on_image_for_gee_asset(monkeypa
         return styled_image
 
     monkeypatch.setattr(
-        "pysepal.solara.components.export_engine.set_viz_params",
+        "pysepal.solara.components.export.prepare.set_viz_params",
         fake_set_viz_params,
     )
 
@@ -670,7 +674,7 @@ def test_submit_export_request_skips_viz_embed_when_vis_params_missing(monkeypat
         return image
 
     monkeypatch.setattr(
-        "pysepal.solara.components.export_engine.set_viz_params",
+        "pysepal.solara.components.export.prepare.set_viz_params",
         fake_set_viz_params,
     )
 
@@ -876,7 +880,7 @@ def test_resolve_gee_asset_conflict_short_circuits_when_target_not_gee():
     gee_interface = _ConflictProbeGeeInterface(existing_asset={"id": "ignored"})
 
     conflict, path = asyncio.run(
-        export_hook_module._resolve_gee_asset_conflict(
+        export_sources.resolve_gee_asset_conflict(
             target="drive",
             has_active_source=True,
             asset_id="projects/demo/assets/reports/my_export",
@@ -895,7 +899,7 @@ def test_resolve_gee_asset_conflict_short_circuits_when_asset_id_empty():
     gee_interface = _ConflictProbeGeeInterface(existing_asset={"id": "ignored"})
 
     conflict, path = asyncio.run(
-        export_hook_module._resolve_gee_asset_conflict(
+        export_sources.resolve_gee_asset_conflict(
             target="gee",
             has_active_source=True,
             asset_id="   ",
@@ -913,7 +917,7 @@ def test_resolve_gee_asset_conflict_short_circuits_when_no_active_source():
     gee_interface = _ConflictProbeGeeInterface(existing_asset={"id": "ignored"})
 
     conflict, path = asyncio.run(
-        export_hook_module._resolve_gee_asset_conflict(
+        export_sources.resolve_gee_asset_conflict(
             target="gee",
             has_active_source=False,
             asset_id="projects/demo/assets/reports/my_export",
@@ -931,7 +935,7 @@ def test_resolve_gee_asset_conflict_returns_no_conflict_when_asset_absent():
     gee_interface = _ConflictProbeGeeInterface(existing_asset=None)
 
     conflict, path = asyncio.run(
-        export_hook_module._resolve_gee_asset_conflict(
+        export_sources.resolve_gee_asset_conflict(
             target="gee",
             has_active_source=True,
             asset_id="projects/demo/assets/reports/my_export",
@@ -951,7 +955,7 @@ def test_resolve_gee_asset_conflict_flags_conflict_when_asset_exists():
     )
 
     conflict, path = asyncio.run(
-        export_hook_module._resolve_gee_asset_conflict(
+        export_sources.resolve_gee_asset_conflict(
             target="gee",
             has_active_source=True,
             asset_id="projects/demo/assets/reports/My_export",
@@ -969,7 +973,7 @@ def test_resolve_gee_asset_conflict_swallows_lookup_errors():
     gee_interface = _ConflictProbeGeeInterface(raises=RuntimeError("transient network blip"))
 
     conflict, path = asyncio.run(
-        export_hook_module._resolve_gee_asset_conflict(
+        export_sources.resolve_gee_asset_conflict(
             target="gee",
             has_active_source=True,
             asset_id="projects/demo/assets/reports/my_export",
@@ -988,7 +992,7 @@ def test_build_default_gee_asset_id_uses_asset_root_and_module_folder():
     resolved = ResolvedExport(ee_object=_FakeTable(), default_name="My export")
     sepal_client = SimpleNamespace(module_name="aoi_all_methods")
 
-    asset_id = export_hook_module._build_default_gee_asset_id(
+    asset_id = export_sources.build_default_gee_asset_id(
         "projects/demo/assets",
         resolved,
         sepal_client,
@@ -1004,7 +1008,7 @@ def test_build_default_gee_asset_id_respects_absolute_resolved_folder():
         gee_folder="projects/other/assets/exports/2026",
     )
 
-    asset_id = export_hook_module._build_default_gee_asset_id(
+    asset_id = export_sources.build_default_gee_asset_id(
         "projects/demo/assets",
         resolved,
         None,
@@ -1016,7 +1020,7 @@ def test_build_default_gee_asset_id_respects_absolute_resolved_folder():
 def test_build_default_gee_asset_id_returns_empty_until_asset_root_loads():
     resolved = ResolvedExport(ee_object=_FakeTable(), default_name="data")
 
-    asset_id = export_hook_module._build_default_gee_asset_id(
+    asset_id = export_sources.build_default_gee_asset_id(
         "projects/{project}/assets",
         resolved,
         None,
@@ -1162,7 +1166,7 @@ def test_export_dialog_shows_bottom_validation_when_asset_id_outside_root():
 
 
 def test_export_dialog_renders_export_name_and_drive_folder_for_drive_target():
-    """Drive/SEPAL targets keep the existing Export name + Drive folder UX."""
+    """The Drive target shows Export name + Drive folder."""
     source = ExportSource(
         id="demo",
         label="Demo layer",
@@ -1188,6 +1192,95 @@ def test_export_dialog_renders_export_name_and_drive_folder_for_drive_target():
     assert "Export name" in labels
     assert "Google Drive folder" in labels
     assert "Asset ID" not in labels
+
+
+def _text_field_labels(element):
+    def _walk(widget):
+        yield widget
+        for child in getattr(widget, "children", ()) or ():
+            yield from _walk(child)
+
+    return [
+        getattr(widget, "label", None)
+        for widget in _walk(element)
+        if widget.__class__.__name__ == "TextField"
+    ]
+
+
+def _demo_table_source():
+    return ExportSource(
+        id="demo",
+        label="Demo layer",
+        kind="table",
+        resolve=lambda: ResolvedExport(ee_object=_FakeTable(), default_name="demo_export"),
+    )
+
+
+def test_export_dialog_hides_drive_folder_for_sepal_target():
+    """SEPAL stages workspace exports in a temporary Drive folder the user never picks."""
+    element = _render_preselected_dialog(
+        source=_demo_table_source(),
+        target="sepal",
+        sepal_client=MagicMock(module_name="demo"),
+    )
+
+    labels = _text_field_labels(element)
+    assert "Export name" in labels
+    assert "SEPAL folder" in labels
+    assert "Google Drive folder" not in labels
+
+
+@pytest.mark.parametrize(("target", "expected"), [("drive", "my-drive"), ("sepal", None)])
+def test_built_request_sends_drive_folder_only_for_drive_target(monkeypatch, target, expected):
+    captured = []
+
+    async def fake_submit(request, **_kwargs):
+        captured.append(request)
+        return ExportResult(target=target, export_kind="table", name=request.name, message="ok")
+
+    monkeypatch.setattr(export_hook_module, "submit_export_request", fake_submit)
+    source = _demo_table_source()
+
+    @solara.component
+    def _Harness():
+        controller = use_export_dialog(
+            sources=[source],
+            gee_interface=MagicMock(),
+            drive_interface=MagicMock(),
+            sepal_client=MagicMock(module_name="demo"),
+        )
+
+        def _preselect():
+            controller.selected_source_id.set(source.id)
+            controller.selected_target.set(target)
+
+        solara.use_effect(_preselect, [])
+        ready = controller.selected_source_id.value == source.id and bool(
+            controller.export_name.value
+        )
+
+        def _submit():
+            if ready and not captured:
+                # Set after the source defaults sync, as if typed on the Drive
+                # target; it must not leak into a SEPAL export.
+                controller._state.drive_folder.set("my-drive")
+                controller.submit_export()
+
+        solara.use_effect(_submit, [ready])
+        return solara.Text("driven")
+
+    async def _runner():
+        widget = _Harness.widget()
+        for _ in range(20):
+            if captured:
+                break
+            await asyncio.sleep(0)
+        return widget
+
+    asyncio.run(_runner())
+
+    assert [request.target for request in captured] == [target]
+    assert captured[0].drive_folder == expected
 
 
 class _FakeRestSession:
@@ -1242,16 +1335,16 @@ def test_source_defaults_signature_tracks_dynamic_resolved_defaults():
         table_file_format="GeoJSON",
     )
 
-    assert export_hook_module._source_defaults_signature(first, "table", None) != (
-        export_hook_module._source_defaults_signature(second, "table", None)
+    assert export_sources.defaults_signature(first, "table", None) != (
+        export_sources.defaults_signature(second, "table", None)
     )
 
 
 def test_default_gee_folder_prefers_module_name():
     sepal_client = SimpleNamespace(module_name="aoi_all_methods")
 
-    assert export_hook_module._default_gee_folder(sepal_client) == "aoi_all_methods"
-    assert export_hook_module._default_gee_folder(None) == "pysepal_exports"
+    assert export_sources.default_gee_folder(sepal_client) == "aoi_all_methods"
+    assert export_sources.default_gee_folder(None) == "pysepal_exports"
 
 
 # ---------------------------------------------------------------------------
@@ -1424,7 +1517,7 @@ def test_switching_source_does_not_leak_band_selection():
     assert state.bands_dirty.value is False
 
 
-def test_apply_band_selection_subsets_image_when_selectors_set():
+def test_select_bands_subsets_image_when_selectors_set():
     original = _FakeImage()
     request = ExportRequest(
         ee_object=original,
@@ -1433,13 +1526,13 @@ def test_apply_band_selection_subsets_image_when_selectors_set():
         name="demo",
         selectors=("B4", "B3"),
     )
-    result = _apply_band_selection(original, request)
+    result = select_bands(original, request)
     assert isinstance(result, _FakeImage)
     assert result.selected_bands == ("B4", "B3")
     assert result is not original
 
 
-def test_apply_band_selection_passthrough_for_tables():
+def test_select_bands_passthrough_for_tables():
     """Tables thread selectors directly to the EE export call — no image.select()."""
     table = _FakeTable()
     request = ExportRequest(
@@ -1449,10 +1542,10 @@ def test_apply_band_selection_passthrough_for_tables():
         name="demo",
         selectors=("ADM0_NAME",),
     )
-    assert _apply_band_selection(table, request) is table
+    assert select_bands(table, request) is table
 
 
-def test_apply_band_selection_passthrough_when_no_selectors():
+def test_select_bands_passthrough_when_no_selectors():
     image = _FakeImage()
     request = ExportRequest(
         ee_object=image,
@@ -1461,7 +1554,7 @@ def test_apply_band_selection_passthrough_when_no_selectors():
         name="demo",
         selectors=None,
     )
-    assert _apply_band_selection(image, request) is image
+    assert select_bands(image, request) is image
 
 
 def test_submit_export_request_applies_band_selection_to_image_for_gee_asset():
@@ -1504,7 +1597,7 @@ def test_submit_export_request_applies_band_selection_after_viz_embed(monkeypatc
         return styled_image
 
     monkeypatch.setattr(
-        "pysepal.solara.components.export_engine.set_viz_params",
+        "pysepal.solara.components.export.prepare.set_viz_params",
         fake_set_viz_params,
     )
 
@@ -1905,7 +1998,7 @@ def _counting_source(source_id, calls, *, value=None, error=None):
     return ExportSource(id=source_id, label=source_id.upper(), kind="image", resolve=_resolve)
 
 
-def _drive_dialog(build_sources, scenario, *, gee_interface=None):
+def _drive_dialog(build_sources, scenario, *, gee_interface=None, **hook_kwargs):
     """Mount the hook + dialog, then run ``scenario(captured)`` against the live render.
 
     ``build_sources(inputs)`` runs on every render with the harness's ``inputs``
@@ -1923,6 +2016,7 @@ def _drive_dialog(build_sources, scenario, *, gee_interface=None):
             sources=build_sources(inputs.value),
             gee_interface=gee_interface or MagicMock(),
             drive_interface=MagicMock(),
+            **hook_kwargs,
         )
         captured.update(controller=controller, inputs=inputs, rerender=rerender)
         solara.Text(str(rerender.value))
@@ -2069,6 +2163,24 @@ def test_band_discovery_runs_again_when_the_dialog_reopens_on_the_same_source():
 
     assert discovered == [("a", ("B1", "B2")), ("a", ("B1", "B2"))]
     assert len(gee.calls) == 2
+
+
+def test_taskmanager_backend_without_a_sepal_client_names_the_missing_client():
+    source = _counting_source("a", [])
+    seen = {}
+
+    def _scenario(captured):
+        controller = captured["controller"]
+        controller.open_dialog()
+        controller.selected_source_id.set("a")
+        captured["controller"].export_name.set("demo")
+        captured["controller"].submit_export()
+        seen["message"] = captured["controller"]._state.inline_message.value
+
+    _drive_dialog(lambda _inputs: [source], _scenario, backend="taskmanager")
+
+    assert "SepalClient" in seen["message"]
+    assert "@with_sepal_sessions" in seen["message"]
 
 
 def _grouped_sources():

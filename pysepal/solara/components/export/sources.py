@@ -97,11 +97,10 @@ def get_source_items(sources: Sequence[ExportSource]) -> list[dict[str, object]]
     populated_groups = [(kind, label) for kind, label in _SOURCE_KIND_GROUPS if grouped[kind]]
 
     def _source_item(source: ExportSource) -> dict[str, object]:
-        return {
-            "text": source.label,
-            "value": source.id,
-            "disabled": source.disabled,
-        }
+        item: dict[str, object] = {"title": source.label, "value": source.id}
+        if source.disabled:
+            item["props"] = {"disabled": True}
+        return item
 
     if len(populated_groups) <= 1:
         return [_source_item(source) for source in sources]
@@ -109,8 +108,9 @@ def get_source_items(sources: Sequence[ExportSource]) -> list[dict[str, object]]
     items: list[dict[str, object]] = []
     for index, (kind, label) in enumerate(populated_groups):
         if index > 0:
-            items.append({"divider": True})
-        items.append({"header": label})
+            # without a title Vuetify uses the whole item as one ("[object Object]")
+            items.append({"type": "divider", "title": ""})
+        items.append({"type": "subheader", "title": label})
         items.extend(_source_item(source) for source in grouped[kind])
     return items
 
@@ -127,7 +127,11 @@ def get_target_items(
     if available is None:
         available = targets_for("auto", sepal_client, None)
     return [
-        {"text": TARGET_LABELS[target], "value": target, "disabled": target not in available}
+        {
+            "title": TARGET_LABELS[target],
+            "value": target,
+            "props": {"disabled": target not in available},
+        }
         for target in _TARGET_ORDER
     ]
 
