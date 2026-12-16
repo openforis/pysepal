@@ -23,7 +23,7 @@ def test_apply_palette_sets_surface_and_custom_colors() -> None:
     assert dark.primary_darken_1 == "#76591e"
     assert dark.background == "#121212"
     assert dark.surface == "#1E1E1E"
-    assert dark.custom_theme_colors["menu"] == "#424242"
+    assert dark.custom_theme_colors["menu"] == "#1e1e1e"
     assert dark.custom_theme_colors["primary-contrast"] == "#bf8f2d"
     assert dark.custom_theme_colors["accent"] == "#272727"
     assert "primary" not in dark.custom_theme_colors

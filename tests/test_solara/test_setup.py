@@ -106,4 +106,3 @@ def test_a_dropped_page_gets_time_to_reconnect(scratch_root, monkeypatch):
 
     timeout = solara.util.parse_timedelta(solara.server.settings.kernel.cull_timeout)
     assert timeout == 300
-
