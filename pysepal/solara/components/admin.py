@@ -34,23 +34,13 @@ def AdminButton(
     """A button component that's only visible to admin users and opens a session dialog.
 
     Args:
-        models: Single traitlets model or list of traitlets models to display in the dialog
-        logger_instance: Accepted for backwards compatibility; unused
+        models: A traitlets model, or a list of them, to show in the dialog.
+        logger_instance: Unused.
 
     Usage:
-        from admin_session_dialog import AdminButton
+        from pysepal.solara.components.admin import AdminButton
 
-        # Single model (backwards compatible):
-        AdminButton(models=my_model, logger_instance=my_logger)
-
-        # Multiple models:
-        AdminButton(models=[my_model1, my_model2], logger_instance=my_logger)
-
-        # No models:
-        AdminButton(logger_instance=my_logger)
-
-        # Old style still works:
-        AdminButton(models=my_model)
+        AdminButton(models=[my_model1, my_model2])
     """
     dialog_open, set_dialog_open = solara.use_state(False)
 
