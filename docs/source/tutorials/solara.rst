@@ -6,7 +6,7 @@ This tutorial guides you through creating PySepal web applications using the Sol
 Overview
 --------
 
-`Solara <https://solara.dev>`_ is a reactive web framework for Python that enables you to build web applications using familiar Python components. When combined with SEPAL UI, it provides a powerful platform for creating geospatial applications with:
+`Solara <https://solara.dev>`_ is a reactive web framework for Python that enables you to build web applications using familiar Python components. When combined with :code:`pysepal`, it provides a powerful platform for creating geospatial applications with:
 
 - Seamless Google Earth Engine integration (multi-user support)
 - Access to SEPAL user files and storage
@@ -35,32 +35,37 @@ First, create and activate a conda environment for your development:
 
 .. code-block:: bash
 
-    # Create a new conda environment with Python 3.10
-    conda create -n pysepal_dev python=3.10 pip jupyter -y
+    # Create a new conda environment
+    conda create -n pysepal_dev python=3.12 pip jupyter -y
 
     # Activate the environment
     conda activate pysepal_dev
 
-Cloning and Installing SEPAL UI
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-Instead of installing directly from GitHub, we recommend cloning the repository first and installing in development mode. This allows you to explore the examples, modify the code, or contribute back:
+An app only needs the library, pinned to its major version:
 
 .. code-block:: bash
 
-    # Clone the pysepal repository (solara3 branch)
-    git clone -b solara3 https://github.com/openforis/pysepal.git
+    pip install "pysepal>=5,<6"
+
+Cloning the Repository
+~~~~~~~~~~~~~~~~~~~~~~
+
+To run the demo apps and the notebooks of this tutorial, clone the repository and install it in development mode instead:
+
+.. code-block:: bash
+
+    git clone https://github.com/openforis/pysepal.git
     cd pysepal
 
     # Install in development mode (editable installation)
     pip install -e .
 
-This development installation approach:
+The clone gives you:
 
-- Installs all necessary dependencies including Solara, ee-client, and SEPAL UI components
-- Allows you to modify the library code and see changes immediately
-- Provides access to examples, notebooks, and templates
-- Enables you to contribute improvements back to the project
+- the demo apps in :code:`demo_apps/` and the notebooks in :code:`notebooks/`
+- the :code:`run_solara.sh` script that runs them
+- the guides in :code:`docs/guides/`
+- a checkout where you can change the library and contribute back
 
 
 📚 Understanding Architecture
@@ -76,11 +81,11 @@ Multi-User Challenges
 File System Access
 ~~~~~~~~~~~~~~~~~~
 
-When building PySepal applications, you cannot use standard Python file operations like ``os.listdir()`` or ``pathlib``. If you did, your application would navigate the server's filesystem instead of the user's personal workspace.
+When building PySepal applications, you cannot use standard Python file operations like ``os.listdir()``, ``pathlib`` or ``open()`` on user data. In a container your application would reach the server's filesystem instead of the user's personal workspace.
 
-The ``SepalClient`` solves this by authenticating with SEPAL's user-files API module. It makes HTTP requests to SEPAL's backend, which performs file operations within each user's isolated workspace. The API is familiar: ``files.list()`` to browse, ``files.read_bytes()`` to download, ``files.write()`` to upload, and ``files.mkdir()`` to create directories. Each operation is authenticated with the user's SEPAL session ID, automatically handling path sanitization, MIME type detection, and creating a dedicated results directory for your module.
+``get_current_filesystem()`` returns the user's files for the current runtime. In a container it is the connection's SEPAL workspace, reached through SEPAL's user-files API with the user's session. In a SEPAL sandbox, Voila or a notebook it is the home folder. The API is small: ``list()`` to browse, ``read_bytes()`` / ``read_text()`` / ``read_json()`` to read, ``write()`` to write, ``mkdir()`` to create folders and ``local_copy()`` for readers that only open local files, each with an ``_async`` twin. Put your module's results under ``module_results/<module>``.
 
-*To see the SepalClient in action, check the* `SEPAL Client notebook`_ *below.*
+*To see these calls against your SEPAL workspace, check the* `User files notebook`_ *below.*
 
 Google Earth Engine Integration
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -95,11 +100,13 @@ To solve this, we use the `ee-client package <https://github.com/dfguerrerom/ee-
 GEEInterface Wrapper
 ^^^^^^^^^^^^^^^^^^^^
 
-To bridge the gap between traditional Earth Engine development (single-user) and multi-user SEPAL applications, we created the ``GEEInterface`` wrapper. This wrapper provides a unified API that seamlessly handles both single-user and multi-user deployments, using ee-client internally for multi-user scenarios.
+The ``GEEInterface`` wrapper gives single-user and multi-user code the same API, with ee-client underneath.
 
-The advantage of ``GEEInterface`` lies in its dual-mode architecture. When developing locally, initialize it without any session parameter—it uses the standard ``ee`` module after ``ee.Initialize()``. When deployed to SEPAL with multiple users, pass an ``EESession`` to switch to the async ``ee-client`` flow, ensuring each user gets isolated credentials. In pysepal Solara apps this is the default: ``SessionManager`` builds ``EESession(sepal_headers=...)`` and exposes a session-backed ``GEEInterface`` through ``get_current_gee_interface()``.
+In a Solara app you do not build it yourself. ``SessionManager`` builds an ``EESession.from_sepal_headers(...)`` for each connection, and ``get_current_gee_interface()`` returns the ``GEEInterface`` bound to it, so each user computes with their own credentials.
 
-The interface maintains its own event loop thread to support blocking bridge methods such as ``get_info()`` or ``get_map_id()``. In SessionManager-backed Solara code, prefer the ``*_async`` variants directly and keep those coroutines on Solara's current loop, typically via ``solara.lab.use_task(..., prefer_threaded=False)``. Do not introduce a separate async getter for new Solara code.
+Built with no session, ``GEEInterface()`` uses your own Earth Engine credentials. That is allowed only in a single-user process: a notebook, a script, a SEPAL sandbox, or ``solara run`` with ``PYSEPAL_LOCAL_EE``. A multi-user Solara server refuses it with ``SepalSessionError``.
+
+The interface keeps its own event loop thread for the blocking methods such as ``get_info()`` or ``get_map_id()``. In a Solara app, await the ``*_async`` variants and keep those coroutines on Solara's loop with ``solara.lab.use_task(..., prefer_threaded=False)``.
 
 Common Operations
 """""""""""""""""
@@ -110,24 +117,24 @@ The ``GEEInterface`` supports all the essential Earth Engine operations you need
 * **Map visualization**: Call ``get_map_id()`` to obtain map tile descriptors that you can use to display Earth Engine imagery in maps.
 * **Export operations**: Launch exports of images or tables to Earth Engine assets or Google Drive, with full control over format, region, scale, and other parameters.
 * **Task management**: Check whether a task is running with ``is_running()``, retrieve task details with ``get_task()``, and monitor long-running operations.
-* **Progress tracking**: In new Solara apps, prefer ``solara.lab.use_task(..., prefer_threaded=False)`` with the ``*_async`` methods. ``create_task()`` remains available for legacy bridge flows.
+* **Progress tracking**: In a Solara app, run the ``*_async`` methods in ``solara.lab.use_task(..., prefer_threaded=False)`` and report progress with ``notifications.track(...)``.
 
 Asynchronous vs Blocking Methods
 """""""""""""""""""""""""""""""""
 
-* **Choose the right variant**: In SessionManager-backed Solara apps, use async methods (``*_async``) by default. Reserve blocking methods for simpler legacy or non-Solara code paths.
+* **Choose the right variant**: In Solara apps, use the async methods (``*_async``). The blocking methods are for notebooks and scripts.
 * **One interface per session**: In multi-user apps, always create one ``GEEInterface`` per user session, you can use the session_manager_ helpers to do this automatically.
 * **Solara event-loop rule**: If you wrap GEE work in ``solara.lab.use_task``, set ``prefer_threaded=False`` so the coroutine stays on Solara's current loop instead of hopping to a per-task thread loop.
 * **Watch for deadlock warnings**: If you get a deadlock warning, you're calling a blocking method from the interface's async thread—switch to the ``*_async`` method.
 
 *To explore GEEInterface capabilities, check the* `GEE Interface notebook`_ *below.*
 
-DriveInterface
-~~~~~~~~~~~~~~
+GDriveInterface
+~~~~~~~~~~~~~~~
 
-The ``DriveInterface`` works similarly but uses SEPAL's authentication for Google Drive access. Since there's no separate drive-client, all requests are made synchronously, but each user gets their own authenticated Drive interface using their individual SEPAL credentials.
+The ``GDriveInterface`` works similarly but uses SEPAL's authentication for Google Drive access. Its requests are synchronous, and each user gets their own authenticated Drive interface from their SEPAL credentials, through ``get_current_drive_interface()``.
 
-*To explore DriveInterface capabilities, check the* `Drive Interface notebook`_ *below.*
+*To explore GDriveInterface capabilities, check the* `Drive Interface notebook`_ *below.*
 
 .. _session_manager:
 
@@ -137,7 +144,7 @@ SessionManager: Multi-User Context Handler
 The ``SessionManager`` is a singleton class that stores sessions per user and is fundamental to the multi-user architecture. This component must be initialized in all Solara applications (as shown in the examples below) to properly set up the other services:
 
 - Creates and manages individual sessions for each user
-- Stores GEEInterface, SepalClient, and DriveInterface instances per user session
+- Stores GEEInterface, SepalClient, and GDriveInterface instances per user session
 - Ensures proper isolation between users
 - Handles session cleanup and lifecycle management
 
@@ -146,7 +153,7 @@ In the application examples below, you'll see how to initialize the SessionManag
 Hands-On Learning
 -----------------
 
-Before building your own application, explore the provided notebooks and templates.
+Before building your own application, explore the provided notebooks and demo apps.
 
 **Example Notebooks**
 
@@ -157,12 +164,14 @@ Start Jupyter Lab and run these notebooks from ``pysepal/notebooks``:
     cd pysepal/notebooks
     jupyter lab
 
-.. _SEPAL Client notebook:
+**User files (01_sepal_client.ipynb)**
 
-- Learn how to access user files stored in SEPAL's file system
+.. _User files notebook:
+
+- Read and write the files of your SEPAL workspace with the calls an app makes
 - Understand authentication with SEPAL services
-- See examples of file upload, download, and workspace management
-- Essential for applications that need to read/write user data
+- Create the results folder under ``module_results/<module>``
+- Get a local copy for readers that only open local files
 
 **GEE Interface (02_gee_interface.ipynb)**
 
@@ -182,10 +191,10 @@ Start Jupyter Lab and run these notebooks from ``pysepal/notebooks``:
 - Important for applications that need cloud storage integration
 
 .. important::
-   Run these notebooks and experiment with the code before proceeding to build your own applications. The concepts demonstrated in these notebooks form the foundation of all PySepal applications.
+   Run these notebooks and experiment with the code before you build your own application: they show, one call at a time, the interfaces an app uses.
 
-Testing Solara Templates
-~~~~~~~~~~~~~~~~~~~~~~~~~
+Running the Demo Apps
+~~~~~~~~~~~~~~~~~~~~~
 Create a ``.env`` file in the ``pysepal`` root directory:
 
 .. code-block:: properties
@@ -219,12 +228,7 @@ The repository also includes ready-to-run Solara demo apps under ``demo_apps/``:
     # ...or open the gallery, which routes to every demo
     ./run_solara.sh demo_apps/gallery.py --port 8901
 
-The ``run_solara.sh`` script automatically:
-
-- Loads environment variables from your ``.env`` file
-- Sets up proper SEPAL authentication variables
-- Configures Solara server settings
-- Launches your application with the correct port configuration
+The ``run_solara.sh`` script loads the variables of your ``.env`` file, then runs ``solara run`` on the given file and port.
 
 .. note::
    Never commit your ``.env`` file with real credentials to version control. Use environment-specific configurations and secure credential management in production.
@@ -242,14 +246,12 @@ Here's the basic structure for a Solara-based SEPAL application:
 
 .. code-block:: python
 
-    from pathlib import Path
     import solara
 
     from pysepal.solara import (
         setup_sessions,
         with_sepal_sessions,
         get_current_gee_interface,
-        get_current_sepal_client,
         setup_theme_colors,
         setup_solara_server,
     )
@@ -272,27 +274,22 @@ Here's the basic structure for a Solara-based SEPAL application:
         # Set up SEPAL theme colors
         setup_theme_colors()
 
-        # Get SEPAL interfaces (they can be obtained from anywhere in your app)
+        # Get SEPAL interfaces (from any component below the decorated Page)
         gee_interface = get_current_gee_interface()
-        sepal_client = get_current_sepal_client()
 
         # Your application content here
         solara.Markdown("# Welcome to Your SEPAL Application")
 
-        # Add your components
-        FileInputComponent(sepal_client=sepal_client)
+        # Browses the user's files: the SEPAL workspace in a container
+        FileInputComponent()
 
 
-To run the application, use the provided ``run_solara.sh`` script as shown in the previous section, providing the path to your application file. If everything is set up correctly, your application should launch in the browser and the file system should show the files from your SEPAL workspace.
-
-
-.. image:: ../_image/tutorials/solara/simple_app.png
-    :alt: simple solara app screenshot
+To run the application, use the provided ``run_solara.sh`` script as shown in the previous section, providing the path to your application file. If everything is set up correctly, your application should launch in the browser and the file input should show the files from your SEPAL workspace.
 
 Map-Based Applications
 ----------------------
 
-For map based applications, SEPAL UI provides the MapApp component that creates a map-based interface.
+For map based applications, :code:`pysepal` provides the MapApp component that creates a map-based interface.
 
 
 Complete Map Application Example
@@ -320,7 +317,11 @@ section rather than copying the skeleton below.
         gee_interface = get_current_gee_interface()
         theme_state = get_current_theme_state()
 
-        map_ = SepalMap(gee_interface=gee_interface, fullscreen=True, theme_state=theme_state)
+        # Memoized: a new map on every render would drop its layers
+        map_ = solara.use_memo(
+            lambda: SepalMap(gee_interface=gee_interface, fullscreen=True, theme_state=theme_state),
+            [id(gee_interface)],
+        )
 
         # Drawer entries. `display` is "step" (inline) or "dialog" (modal).
         steps_data = [
@@ -344,7 +345,6 @@ section rather than copying the skeleton below.
                 "title": "Layer Controls",
                 "icon": "mdi-layers",
                 "content": [btn_add, btn_remove],
-                "description": "Shown under the section title, not as an alert.",
             },
         ]
 
@@ -365,18 +365,16 @@ Both ``content`` lists accept ipyvuetify widgets and Solara elements, so modern
 
 .. note::
    Keep user feedback in the notification system rather than in
-   ``solara.Info`` / ``solara.Warning`` blocks inside a panel. Static guidance
-   belongs in a section's ``description``; anything transient belongs in a
-   toast or a tracked task. See ``docs/guides/solara-notifications.md``.
+   ``solara.Info`` / ``solara.Warning`` blocks inside a panel: anything
+   transient belongs in a toast or a tracked task. See
+   ``docs/guides/solara-notifications.md``. A panel or a section can also take a
+   ``description``. It is optional: add one only when the user needs the text
+   to use the tools.
 
-If everything is set up correctly, your map application should launch successfully. Here's what it looks like in both themes:
+If everything is set up correctly, your map application should launch successfully. Here is the map demo in both themes:
 
-.. image:: ../_image/tutorials/solara/map_app_dark.png
-    :alt: Map application in dark theme
-    :align: center
-
-.. image:: ../_image/tutorials/solara/map_app_light.png
-    :alt: Map application in light theme
+.. image:: ../_image/readme-map-app-ndvi.jpg
+    :alt: Sentinel-2 NDVI in the map demo, light and dark theme
     :align: center
 
 
@@ -396,6 +394,8 @@ Containerization and Deployment
 -------------------------------
 
 SEPAL applications are deployed using Docker containers. Here's the complete deployment setup.
+
+The app's ``requirements.txt`` pins :code:`pysepal` to its major version, ``pysepal>=5,<6``. pysepal 5 brings ipyvuetify 3 with it, and a Solara app ships its own frontend, so it runs whatever the SEPAL server has installed.
 
 Docker Configuration
 ~~~~~~~~~~~~~~~~~~~~
@@ -516,7 +516,7 @@ Add an entry to the ``apps.json`` file:
 Conclusion
 ----------
 
-This tutorial covered the complete workflow for creating PySepal applications with Solara, from basic authentication to full deployment. The combination of SEPAL UI components, Solara's reactive framework, and proper containerization provides a powerful platform for building professional geospatial applications.
+This tutorial covered the complete workflow for creating PySepal applications with Solara, from basic authentication to full deployment. The combination of :code:`pysepal` components, Solara's reactive framework, and proper containerization provides a powerful platform for building professional geospatial applications.
 
 Key takeaways:
 
@@ -526,6 +526,6 @@ Key takeaways:
 - Use Docker for deployment
 - Register your application properly in SEPAL's catalog
 
-For more information and examples, refer to the SEPAL UI documentation and the example applications in the templates directory.
+For more information and examples, read the guides in `docs/guides <https://github.com/openforis/pysepal/tree/main/docs/guides>`__ and the apps in `demo_apps <https://github.com/openforis/pysepal/tree/main/demo_apps>`__.
 
 Happy coding!

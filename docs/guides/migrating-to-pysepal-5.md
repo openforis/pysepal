@@ -4,6 +4,11 @@ pysepal 5 supports only **ipyvuetify 3** (Vuetify 3, Vue 3). It removes the old
 widget layer, `pysepal.sepalwidgets`, which worked only on ipyvuetify 1
 (Vuetify 2, Vue 2), and everything built on it.
 
+This guide starts from pysepal 4. An app on pysepal or sepal_ui 3.x first
+follows the
+[4.0 migration guide](https://github.com/openforis/pysepal/blob/v4.4.1/docs/guides/migration-v4.md)
+(sessions, locale, `catalog()`), then this one.
+
 ## What was removed
 
 - `pysepal.sepalwidgets`: every `sw.*` widget, including the ipyvuetify
@@ -99,23 +104,30 @@ on ipyvuetify 1.
 
 ### 2. Replace the removed widgets
 
-| Removed                                        | Replacement                                                                        |
-| ---------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `sepalwidgets.vue_app.MapApp.element(...)`     | `pysepal.solara.components.map_app.MapApp(...)` (see below)                        |
-| `sepalwidgets.vue_app.ThemeToggle`             | `pysepal.solara.components.map_app.ThemeToggle`                                    |
-| `sepalwidgets.vue_app.LocaleSelect`            | `pysepal.solara.components.locale_select.LocaleSelectComponent`                    |
-| `sw.FileInput`                                 | `pysepal.solara.components.inputs.FileInputComponent`                              |
-| `sw.AssetSelect`                               | `pysepal.solara.components.inputs.AssetSelectComponent`                            |
-| `sw.VectorField`                               | `pysepal.solara.components.inputs.VectorSelectorComponent`                         |
-| `sw.LoadTableField`                            | `pysepal.solara.components.inputs.PointsSelectorComponent`                         |
-| `sw.TaskButton`, `sw.Btn` with a task          | `pysepal.solara.components.task_button.TaskButtonComponent`                        |
-| `sw.Alert`, `sw.StateBar`, `sw.Banner`         | `pysepal.solara.notifications` (`NotificationProvider`, `use_notifications`)       |
-| `aoi.AoiTile`, `aoi.AoiView`, `AoiControl`     | `pysepal.solara.components.aoi.AoiView`                                            |
-| `aoi.select_methods`                           | the `methods` argument of `pysepal.solara.components.aoi.AoiView`                  |
-| `planetapi.PlanetView`, `InfoView`, `InfoCard` | `pysepal.planetapi.PlanetModel` with your own Solara form                          |
-| `catch_errors`                                 | `try` / `except` in the task, then `notify(...)` from `use_notifications()`        |
-| `loading_button`, `thread_controller`          | `TaskButtonComponent` or `solara.lab.use_task`                                     |
-| `sw.Tile`, `sw.Card`, other `sw.*` subclasses  | Solara layout (`solara.Card`, `solara.Column`, ...) or plain `solara.v.*` elements |
+| Removed                                                 | Replacement                                                                        |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `sepalwidgets.vue_app.MapApp.element(...)`              | `pysepal.solara.components.map_app.MapApp(...)` (see below)                        |
+| `sepalwidgets.vue_app.ThemeToggle`                      | `pysepal.solara.components.map_app.ThemeToggle`                                    |
+| `sepalwidgets.vue_app.LocaleSelect`                     | `pysepal.solara.components.locale_select.LocaleSelectComponent`                    |
+| `sw.FileInput`                                          | `pysepal.solara.components.inputs.FileInputComponent`                              |
+| `sw.AssetSelect`                                        | `pysepal.solara.components.inputs.AssetSelectComponent`                            |
+| `sw.VectorField`                                        | `pysepal.solara.components.inputs.VectorSelectorComponent`                         |
+| `sw.LoadTableField`                                     | `pysepal.solara.components.inputs.PointsSelectorComponent`                         |
+| `sw.TaskButton`, `sw.Btn` with a task                   | `pysepal.solara.components.task_button.TaskButtonComponent`                        |
+| `sw.Alert`, `sw.StateBar`, `sw.Banner`                  | `pysepal.solara.notifications` (`NotificationProvider`, `use_notifications`)       |
+| `aoi.AoiTile`, `aoi.AoiView`, `AoiControl`              | `pysepal.solara.components.aoi.AoiView`                                            |
+| `aoi.select_methods`                                    | the `methods` argument of `pysepal.solara.components.aoi.AoiView`                  |
+| `planetapi.PlanetView`, `InfoView`, `InfoCard`          | `pysepal.planetapi.PlanetModel` with your own Solara form                          |
+| `catch_errors`                                          | `try` / `except` in the task, then `notify(...)` from `use_notifications()`        |
+| `loading_button`, `thread_controller`                   | `TaskButtonComponent` or `solara.lab.use_task`                                     |
+| `sw.Tile`, `sw.Card`, other `sw.*` subclasses           | Solara layout (`solara.Card`, `solara.Column`, ...) or plain `solara.v.*` elements |
+| `sw.App`, `AppBar`, `NavDrawer`, `DrawerItem`, `Footer` | `MapApp`                                                                           |
+| `sw.Dialog`                                             | `solara.lab.ConfirmationDialog`, or `rv.Dialog` for any other content              |
+
+These have no pysepal replacement. Use the Solara or `rv.*` element instead:
+`Btn`, `DownloadBtn`, `Divider`, `DatePicker`, `NumberField`, `PasswordField`,
+`SimpleSlider`, `TileAbout`, `TileDisclaimer`, `Radio`, `RadioGroup`,
+`Markdown`, `CopyToClip` and `StateIcon`.
 
 ### 3. Move to the Solara `MapApp`
 

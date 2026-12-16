@@ -1,24 +1,18 @@
-
 Cookbook
 ========
 
-Using these tutorials, you'll be guided through standard usage of the :code:`pysepal`.
-By the end, you will have an overview of the library usage and you'll be able to design you're own application based on Google Earth Engine scripts or Python workflow.
+These tutorials walk through building a SEPAL app with :code:`pysepal` and Solara: the app itself, its translations, the assets it exports and its deployment on SEPAL.
 
-.. warning::
+.. note::
 
    **Requirements:**
 
-   * Sepal activated account (if you want to develop in the platform)
-   * GEE activated account (to write and use GEE scripts)
-   * GitHub activated account
-   * knowledge of python and OOP
+   * Python, and the basics of `Solara <https://solara.dev/>`__ components
+   * a SEPAL account, to run the app against SEPAL
+   * a Google Earth Engine account, for the Earth Engine parts
+   * a GitHub account, to publish the app
 
-.. danger::
-
-   During this tutorial, everything will be presented in the sepal environment.
-   If you decide to develop on you local computer, it will be exactly the same but you'll need to make sure that Jupyterlab, and all the python libraries are installed on your local machine.
-
+   Everything works the same on your own computer and in a SEPAL session.
 
 .. toctree::
     :maxdepth: 1

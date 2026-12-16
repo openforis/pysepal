@@ -15,11 +15,9 @@ picked. Nothing in your code passes a language around.
 
 .. note::
 
-    :code:`Translator` still exists for modules written against pysepal 3. It
-    resolves its language when it is constructed, and modules construct it at
-    import, so its text cannot follow a language change. New code
-    should use :code:`catalog()` and :code:`msg()` described here. See
-    ``docs/guides/migration-v4.md`` to move an existing app.
+    Do not use :code:`Translator` in an app. It resolves its language when it is
+    constructed, and modules construct it at import, so its text cannot follow a
+    language change. Use :code:`catalog()` and :code:`msg()` described here.
 
 
 Bind the catalogue
@@ -238,8 +236,9 @@ The numbers become part of the key path:
 Manual
 ^^^^^^
 
-If this is your first translation, copy :code:`en/locale.json` to the target
-folder and replace each message with its translation.
+If this is your first translation, copy the JSON files of :code:`en/` (every
+:code:`*.json` in the folder is read, for example :code:`en/app.json`) to the
+target folder and replace each message with its translation.
 
 If it is not the first, do not copy over what is already translated. Use
 :code:`check()` below to find what is missing.

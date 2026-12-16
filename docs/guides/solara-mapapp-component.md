@@ -15,14 +15,13 @@ the right end. The entries that do not fit go into a menu at the end of the row.
 The panel docks at the bottom of the window, opened by its tab, and the task
 pill and its logger hide.
 
-It is a plain `@solara.component` built from Solara and Vuetify 3 elements. It
-replaces the Vue 2 `pysepal.sepalwidgets.vue_app.MapApp`, removed in pysepal 5
-with the rest of sepalwidgets (see `migrating-to-pysepal-5.md`).
+It is a plain `@solara.component` built from Solara and Vuetify 3 elements.
 
 ## Quick start
 
 ```python
 import solara
+from component.message import messages  # the app's catalog(); see translate-app.rst
 
 from pysepal.solara import get_current_theme_state
 from pysepal.solara.components.map_app import MapApp
@@ -77,6 +76,10 @@ def Page():
 | `docs_url`              | Target of the Documentation link; empty hides it.                                                                    |
 | `dialog_width`          | Default width of dialog steps, in the forms of a step's `width`. 800 when it does not read as a size.                |
 | `dialog_fullscreen`     | Show dialog steps full screen.                                                                                       |
+
+A `description`, of the panel or of a section, is optional and shows only when
+set. Add one only when the user needs the text to use the tools; most panels
+need none.
 
 A `content` is an element (`AoiView(...)`), a widget, or a list of them.
 

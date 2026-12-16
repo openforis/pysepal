@@ -110,8 +110,7 @@ floor below.
   left a stale `Dummy-N` entry in `current_context`.
   `set_context_for_thread()` still maps the thread to its kernel. A pysepal
   thread that starts inside a kernel therefore still sees that kernel, for
-  example the GEE event loop thread (`pysepal/scripts/gee_interface.py`) or the
-  `ThreadController` thread (`pysepal/scripts/thread_controller.py`).
+  example the GEE event loop thread (`pysepal/scripts/gee_interface.py`).
 
 [#1279]: https://github.com/widgetti/solara/pull/1279
 [#1280]: https://github.com/widgetti/solara/pull/1280
@@ -374,10 +373,9 @@ true: ipyvuetify 3.0.0 reached PyPI on 2026-08-12, and 3.1.0 is the newest
 release. A fresh `pip install solara` now installs ipyvue 3.1.1 and ipyvuetify
 3.1.0 ([#1270]). Upstream decided not to cap them (widgetti/solara#1268).
 
-pysepal still pins `ipyvuetify>=1.8,<3`. ipyvuetify 1.12.0, the newest 1.x,
-requires `ipyvue>=1.7,<2`, so a pysepal environment stays on Vue 2. That cap is
-now the only thing that keeps pysepal off Vuetify 3. Do not drop it before the
-migration.
+pysepal 4 pinned `ipyvuetify>=1.8,<3`. ipyvuetify 1.12.0, the newest 1.x,
+requires `ipyvue>=1.7,<2`, so a pysepal 4 environment stayed on Vue 2. pysepal 5
+requires `ipyvuetify>=3.1,<4`.
 
 ### Ceiling lifted — `solara-assets2` (1.65.1)
 
@@ -438,10 +436,9 @@ version and exposed as `solara.util.IPYVUETIFY_V3`. ipyvuetify 3 is a
 prerelease, so `pip install solara` still resolves to ipyvuetify 1 and that code
 path is unchanged.
 
-pysepal pins `ipyvuetify>=1.8,<3`, and every `.vue` template in the package is
-Vuetify 2 syntax. Migrating is its own project, not a side effect of a Solara
-bump; `IPYVUETIFY_V3` is the switch to write against when it starts. Do not
-relax the pin one widget at a time.
+pysepal 4 pinned `ipyvuetify>=1.8,<3`, and every `.vue` template in it was
+Vuetify 2 syntax. pysepal 5 made the move in one step and supports ipyvuetify 3
+only.
 
 ### Knobs worth knowing — server behaviour (1.60.0)
 

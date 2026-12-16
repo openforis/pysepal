@@ -229,7 +229,7 @@ Rules:
   `bands`.
 - Empty selection is rejected (Submit stays disabled; trying to call
   `submit_export` programmatically raises `ValueError`).
-- Pre-baked `selectors=(...)` is the legacy escape hatch for apps that
+- Pre-baked `selectors=(...)` is the escape hatch for apps that
   manage band selection outside the dialog. When `bands` is declared,
   the picker overrides `selectors`.
 
@@ -343,7 +343,7 @@ Enable `PYSEPAL_TASKMANAGER_EXPORTS=1` only on deployments supporting the
 `ee.export` TaskManager operation. The client library does not expose a
 capability probe. With `backend="auto"` (the default), this flag routes the
 dialog's workspace exports through TaskManager; other deployments retain the
-legacy Drive-to-workspace path. GEE and Drive destinations still submit
+direct Drive-to-workspace path. GEE and Drive destinations still submit
 directly through GEEInterface in this first phase. The flag does not affect
 `submit_export_request`, whose auto mode considers TaskManager only when given
 an `async_sepal_client`.
@@ -384,7 +384,7 @@ TaskManager compatibility:
 - Image band selection and visualization properties are applied before
   serialization; table selectors are passed to the backend.
 - TaskManager owns staging cleanup. `cleanup_drive_after_sepal` applies only
-  to the legacy direct backend.
+  to the direct backend.
 
 Direct GEE/Drive results have `status="submitted"`; this is not completion.
 Workspace results have `status="completed"` after the selected backend finishes.
@@ -416,7 +416,7 @@ The dialog offers three destinations, each enabled based on runtime state:
   completion inside the dialog. Shown as separate **Export name** +
   **Google Drive folder** fields.
 - **SEPAL workspace** (`sepal`) — requires a SEPAL client. Waits for the
-  TaskManager task to finish on enabled deployments. The legacy backend
+  TaskManager task to finish on enabled deployments. The direct backend
   exports to a new Drive folder `SEPAL/exports/<name>_<timestamp>` (as the
   SEPAL UI does), downloads the files, and uploads them under
   `<module_results>/<sepal_folder>/`. Shown as **Export name** + **SEPAL
@@ -430,7 +430,7 @@ The dialog offers three destinations, each enabled based on runtime state:
   nor asynchronous SEPAL client is available.
 
 Do not stage, copy, or rewrite user export files in the app container.
-TaskManager owns those operations for its exports; the legacy engine uses
+TaskManager owns those operations for its exports; the direct backend uses
 the SEPAL files API.
 
 The engine creates any missing intermediate folders under the user's asset
@@ -474,9 +474,8 @@ The constants `DEFAULT_IMAGE_FILE_FORMAT = "GEO_TIFF"` and
 `TABLE_FILE_FORMATS` maps friendly text labels to canonical values so users
 still see `"GeoJSON"` in the dropdown but the wire payload is `"GEO_JSON"`.
 
-Requires **ee-client >= 2.5.2** (enforced by pyproject.toml). 2.5.1 had a
-bug where the table→asset serializer emitted `driveExportOptions` for asset
-exports; 2.5.2 renamed it to `assetExportOptions`.
+pysepal's `ee-client` floor (in `pyproject.toml`) includes the table→asset
+serializer that emits `assetExportOptions`.
 
 ## Multiple Sources
 

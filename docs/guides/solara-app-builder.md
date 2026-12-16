@@ -1,19 +1,19 @@
 # Building Solara Apps with pysepal
 
 > **IMPORTANT**: Read this guide BEFORE creating a new SEPAL module with pysepal + Solara.
-> Every pattern here is grounded in working apps: `sepal_mgci`, `se.plan`, `sbae-design`.
+> The apps in `demo_apps/` follow every pattern here.
 >
-> For new GEE-based Solara apps, use the `solara.reactive()` +
+> For GEE-based Solara apps, use the `solara.reactive()` +
 > `solara.lab.use_task(prefer_threaded=False)` pattern in
 > [Solara GEE Patterns](./solara-gee-patterns.md) and await
 > `gee_interface.*_async(...)` directly.
-> User files in GEE/container apps must always be read, listed, created,
-> and written through the session `SepalClient`; never write user data to the
-> container filesystem.
+> Read and write the user's files through `get_current_filesystem()`
+> ([User files](#user-files)); never touch user data with `pathlib`, `os` or
+> `open()`.
 > For user-facing app status, mount `NotificationProvider()` once at the app
 > shell and follow [Solara Notifications](./solara-notifications.md).
-> The traitlets `create_task()` and `.observe()` flows are legacy patterns for
-> existing apps, not new scaffolds.
+> Component, hook and state rules are in
+> [Solara Component Patterns](./solara-component-patterns.md).
 
 ## 1. Entry Point Pattern
 
@@ -94,9 +94,8 @@ scripts already resolve `PROCESS` from the same credentials file.
 
 `get_current_sepal_client()` returns `None` on a `PROCESS` runtime that has no
 SEPAL identity of its own — a laptop notebook or a CI script. In a SEPAL
-sandbox it returns a real client, so code that branches on
-`if sepal_client:` takes the SEPAL API path there and the local-filesystem path
-elsewhere.
+sandbox it returns a real client. Do not branch on it to find the user's files:
+`get_current_filesystem()` already returns the right place for each runtime.
 
 ### The `@with_sepal_sessions` decorator
 
@@ -158,12 +157,11 @@ design. `get_current_sepal_client()` returns `None`, and
 This shape runs under `solara run` with no SEPAL headers and no
 `PYSEPAL_LOCAL_EE`, because nothing ever asks for a credential.
 
-**The app needs SEPAL file storage but not Earth Engine.** Keep the decorator —
-`SepalClient` only exists inside a session. Know what it costs today:
-`_create_connection_session` builds `EESession`, `GEEInterface`, `SepalClient`
-and `GDriveInterface` unconditionally, so every connection gets an Earth Engine
-event-loop thread it never uses. Making that build lazy is planned for 4.1 and
-changes no API you write against.
+**The app needs SEPAL file storage but not Earth Engine.** Keep the decorator:
+in a container, the user's files are reachable only inside a session. It has a
+cost: `_create_connection_session` builds `EESession`, `GEEInterface`,
+`SepalClient` and `GDriveInterface` unconditionally, so every connection gets an
+Earth Engine event-loop thread it never uses.
 
 #### Maps without Earth Engine
 
@@ -175,16 +173,12 @@ SepalMap(gee=False)   # local rasters, vectors, basemaps, PMTiles
 ```
 
 With `gee=True` and no `gee_interface=`, `SepalMap.__init__` builds a
-session-less `GEEInterface` **and** calls `su.init_ee()`, which reads
-`~/.config/earthengine/credentials` directly and initialises the global `ee`
-module. In an app-launcher container that file is the platform service account.
-
-Since 4.0 a session-less `GEEInterface` **raises `SepalSessionError` in a
-per-connection runtime**, and the map inherits that: `SepalMap()` with no
-`gee_interface` fails in a container instead of rendering on the platform
-identity. The same guard covers `AoiModel` and `process_admin`, which have the same
-`gee_interface or GEEInterface()` fallback. Elsewhere — a notebook, a script, a
-SEPAL sandbox — nothing changes: those runtimes own their machine credentials.
+session-less `GEEInterface`. That **raises `SepalSessionError` in a
+per-connection runtime**: in a container, `SepalMap()` with no `gee_interface`
+fails instead of rendering on the platform service account. `AoiModel` and
+`process_admin` have the same `gee_interface or GEEInterface()` fallback and the
+same guard. A notebook, a script or a SEPAL sandbox owns its machine
+credentials, so there the fallback works.
 
 So in a container app, always pass one or the other:
 
@@ -251,15 +245,14 @@ event loop), one `GDriveInterface` — and a `SepalClient` per `module_name`. Ea
 `get_current_theme_state()` is keyed by the runtime scope, not by the SEPAL session:
 it never raises and never touches credentials, so it works identically under
 `solara run`, Voila, plain Jupyter and pytest. A fresh state starts at `mode="auto"`.
-The legacy `~/.sepal-ui-config` theme file is removed in 4.0 — theme state is
-never read from or written to disk.
+Theme state is never read from or written to disk.
 
 ### Getting interfaces
 
 Always call getters **inside the component**, never at module level:
 
 ```python
-# WRONG — gets fallback without headers
+# WRONG — runs at import, outside any connection's session
 gee_interface = get_current_gee_interface()  # Module level!
 
 @solara.component
@@ -280,10 +273,6 @@ def Page():
 @with_sepal_sessions(module_name="my_app")
 def Page():
     gee_interface = get_current_gee_interface()
-    sepal_client = get_current_sepal_client()
-
-    # Pass to models
-    model = MyModel(gee_interface=gee_interface, sepal_client=sepal_client)
 
     # Pass to map
     sepal_map = solara.use_memo(
@@ -291,45 +280,57 @@ def Page():
         [id(gee_interface)],
     )
 
-    # Pass to tiles/widgets
-    MyTile(model=model, map_=sepal_map)
+    # Pass to child components
+    MyTile(gee_interface=gee_interface, map_=sepal_map)
 ```
 
-### User file boundary
+### User files
 
-For GEE/container apps, `SepalClient` is the only runtime API for user files.
-This rule applies both in local development and after deployment behind the
-SEPAL app launcher. The container filesystem is for application code, Python
-packages, and bundled static assets; it is not a user workspace and should not
-receive user uploads, generated reports, CSVs, rasters, recipes, or temporary
-state.
+Read and write the user's files through `get_current_filesystem()`. It returns
+the right place for each runtime:
 
-Do not use `pathlib.Path`, `os`, `shutil`, `glob`, `open()`, or library calls
-that walk/read/write server-local paths for user data. Those calls inspect the
-container, not the authenticated user's SEPAL workspace, and they can mix users
-or lose data when the container restarts.
+- in an app-launcher container (and under `PYSEPAL_DEV_AUTH`), the connection's
+  SEPAL workspace, through its `SepalClient`;
+- in a SEPAL sandbox, Voila, Jupyter or a script, the home folder. On a sandbox
+  that is the same workspace.
 
-Use the session client instead:
+In a container it raises `SepalSessionError` when the Page has no
+`@with_sepal_sessions`.
+
+The container's own disk holds the app's code, packages and bundled assets. It
+is not a user workspace. Do not use `pathlib.Path`, `os`, `shutil`, `glob`,
+`open()` or `SepalClient.files` on user data: they reach the container's disk,
+or skip the path checks, and can mix users or lose data when the container
+restarts.
+
+Put the app's results under `module_results/<module>`:
 
 ```python
+from pysepal.solara import get_current_filesystem
+
+
 @solara.component
 @with_sepal_sessions(module_name="my_app")
 def Page():
-    sepal_client = get_current_sepal_client()
+    fs = get_current_filesystem()
 
-    results_dir = sepal_client.files.mkdir(
-        f"{sepal_client.results_path}/exports",
-        parents=True,
-    )
-    sepal_client.files.write(f"{results_dir}/summary.csv", csv_text, overwrite=True)
-    content = sepal_client.files.read_bytes(f"{results_dir}/summary.csv")
-    files = sepal_client.files.list(str(results_dir))
+    def save_summary(csv_text: str):
+        folder = fs.mkdir("module_results/my_app")
+        fs.write(folder / "summary.csv", csv_text, overwrite=True)
 ```
 
-Remote paths are POSIX-style strings relative to the user's SEPAL workspace, or
-absolute paths under `/home/sepal-user`. Do not branch on `DEPLOY_ENV` to fall
-back to local filesystem writes for a container app; keep the same
-`SepalClient` path in tests, local runs, and production.
+| Call                                       | Does                                                                                         |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------- |
+| `fs.mkdir(path)`                           | Creates a folder and its parents; an existing one is fine. Returns its absolute path.        |
+| `fs.write(path, content, overwrite=False)` | Writes text or bytes into an existing folder.                                                |
+| `fs.read_bytes`, `read_text`, `read_json`  | Reads a file.                                                                                |
+| `fs.list(folder, extensions=None)`         | Lists a folder, the home folder by default.                                                  |
+| `with fs.local_copy(path) as local_path:`  | A local copy, for a reader that only opens local files. A shapefile comes with its sidecars. |
+
+Every call has an `_async` twin (`fs.read_bytes_async`, ...) for a `use_task`
+body. A relative path starts at the user's home folder (`/home/sepal-user` on
+SEPAL); a path outside it raises `PathOutsideRootError`. Keep the same calls in
+tests, local runs and production.
 
 ### GEEInterface async methods
 
@@ -365,8 +366,9 @@ await gee_interface.export_table_to_drive_async(collection, description, folder)
 await gee_interface.export_image_to_asset_async(image, asset_id=asset_id)
 ```
 
-`gee_interface.create_task(...)` remains available for legacy code paths, but it
-is not the scaffold default for new Solara apps.
+Do not use `gee_interface.create_task(...)` in a Solara app: it runs the
+coroutine on `GEEInterface`'s private event loop, a second loop next to
+Solara's (see [Solara GEE Patterns](./solara-gee-patterns.md#event-loop-rule-for-gee)).
 
 ## 3. Directory Structure
 
@@ -385,7 +387,7 @@ my_module/
 │   ├── model/                 # State management
 │   │   ├── __init__.py
 │   │   ├── app_model.py       # UI state (steps, active tab, etc.)
-│   │   └── state_manager.py   # AppState with solara.reactive() (or traitlets Model)
+│   │   └── state_manager.py   # AppState with solara.reactive()
 │   ├── tile/                  # Major UI sections (dialogs, panels)
 │   │   ├── __init__.py
 │   │   ├── upload.py
@@ -400,7 +402,7 @@ my_module/
 │   │   └── calculations.py
 │   ├── parameter/             # Constants, paths, config
 │   │   ├── __init__.py
-│   │   └── directory.py       # Local/remote file management
+│   │   └── directory.py       # Folder names under module_results/<module>
 │   └── message/               # The catalogue: catalog() bound once at import
 │       ├── __init__.py        # messages = catalog(...); msg = messages.msg
 │       ├── en/                # source of truth
@@ -411,7 +413,7 @@ my_module/
 
 ## 4. State Management
 
-### Option A: AppState singleton with `solara.reactive()` (required for new apps)
+### AppState singleton with `solara.reactive()`
 
 ```python
 # component/model/state_manager.py
@@ -433,30 +435,6 @@ app_state = AppState()
 # from component.model import app_state
 # app_state.file_path.value = "/path/to/file"
 ```
-
-### Option B: traitlets Model (legacy only, used by sepal_mgci, se.plan)
-
-```python
-# component/model/model.py
-from pysepal.model import Model
-import traitlets as t
-
-class MyModel(Model):
-    file_path = t.Unicode(None, allow_none=True).tag(sync=True)
-    results = t.Dict({}).tag(sync=True)
-
-    def __init__(self, gee_interface=None, sepal_client=None, **kwargs):
-        self.gee_interface = gee_interface
-        self.sepal_client = sepal_client
-        super().__init__(**kwargs)
-```
-
-### When to use which
-
-| Pattern                          | Use when                                             |
-| -------------------------------- | ---------------------------------------------------- |
-| `AppState` + `solara.reactive()` | New apps, pure Solara components                     |
-| traitlets `Model`                | Existing apps, ipyvuetify widgets, need `.observe()` |
 
 ### Persist and restore an AOI
 
@@ -594,10 +572,6 @@ widget inside it, so a map built without the flag keeps ipyleaflet's default
 [MapApp](./solara-mapapp-component.md). Read a message anywhere in the app with
 `msg("key")` — see `docs/source/tutorials/translate-app.rst`.
 
-> The Vue `pysepal.sepalwidgets.vue_app.MapApp` was removed in pysepal 5 with
-> the rest of sepalwidgets; see
-> [migrating-to-pysepal-5.md](./migrating-to-pysepal-5.md).
-
 ## 6. Button & Icon Sizing
 
 The right panel and dialogs are narrow (~450 px). Use the small size on all
@@ -642,12 +616,35 @@ SEPAL_HOST=yourinstance.sepal.io    # SEPAL platform host
 # PYSEPAL_LOCAL_EE=1
 ```
 
+### Admin panel
+
+`AdminButton` (`pysepal.solara.components.admin`) opens a debug panel with the
+sessions and the models you pass it. It renders only for the users named in
+`PYSEPAL_ADMIN_USERS`, a comma-separated, case-insensitive list that defaults to
+`admin`:
+
+```bash
+PYSEPAL_ADMIN_USERS=admin,alice
+```
+
+It is a display gate, not an authorization boundary: it decides whether the
+panel renders, and nothing may key a permission off it.
+
 ### `run_solara.sh` (local dev)
+
+Run it as `./run_solara.sh solara_app.py --port 8900`:
 
 ```bash
 #!/bin/bash
-SOLARA_FILE="${1:-solara_app.py}"
-PORT="${2:-8900}"
+SOLARA_FILE="solara_app.py"
+PORT="8900"
+
+while [[ $# -gt 0 ]]; do
+  case $1 in
+    --port) PORT="$2"; shift 2 ;;
+    *) SOLARA_FILE="$1"; shift ;;
+  esac
+done
 
 # Source .env
 while IFS= read -r line; do
@@ -761,7 +758,7 @@ Each browser tab = separate kernel = isolated session with its own credentials.
 | Aspect               | Local Dev                                   | SEPAL Platform                                |
 | -------------------- | ------------------------------------------- | --------------------------------------------- |
 | Auth headers         | `prime_dev_auth()` via `PYSEPAL_DEV_AUTH=1` | Real HTTP headers from SEPAL proxy            |
-| User files           | `SepalClient` against `SEPAL_HOST`          | `SepalClient` from session headers            |
+| User files           | `get_current_filesystem()` (see below)      | `get_current_filesystem()`                    |
 | Container filesystem | Code and static assets only                 | Code and static assets only                   |
 | GEE credentials      | `~/.config/earthengine/credentials`         | SEPAL-provided per user                       |
 | URL                  | `http://localhost:8900`                     | `https://sepal.io/api/app-launcher/my_module` |
@@ -769,21 +766,20 @@ Each browser tab = separate kernel = isolated session with its own credentials.
 
 ### Handling user files
 
-```python
-sepal_client = get_current_sepal_client()
-folder = sepal_client.files.mkdir(
-    f"{sepal_client.results_path}/exports",
-    parents=True,
-)
-sepal_client.files.write(f"{folder}/result.json", json_text, overwrite=True)
-payload = sepal_client.files.read_json(f"{folder}/result.json")
-```
+`get_current_filesystem()` follows the credential source. Under
+`PYSEPAL_DEV_AUTH` it reaches your SEPAL workspace on `SEPAL_HOST`, as the
+container does in production. Under `PYSEPAL_LOCAL_EE` it reads your home
+folder. The calls are the same either way; see [User files](#user-files).
 
 ## 10. Reference Apps
 
-| App                   | Location                   | Key patterns                                                    |
-| --------------------- | -------------------------- | --------------------------------------------------------------- |
-| **sbae-design**       | `~/1_modules/sbae-design/` | AppState singleton, MapApp layout, use_thread, strategy pattern |
-| **sepal_mgci**        | `~/1_modules/sepal_mgci/`  | traitlets Model, GEE async tasks, deferred calculations, Docker |
-| **se.plan**           | `~/1_modules/se.plan/`     | Recipe model, GEE interface injection, multi-panel layout       |
-| **pysepal demo apps** | `demo_apps/`               | Worked map-app example: AOI, notifications, legend, export      |
+The apps in `demo_apps/` are the reference. Start with `demo_apps/README.md`.
+
+| App                  | Key patterns                                                                         |
+| -------------------- | ------------------------------------------------------------------------------------ |
+| `solara_map_app`     | MapApp shell, AOI, async processing with notifications, legend, exports, file inputs |
+| `solara_aoi_app`     | Persisting and restoring an AOI, no credentials                                      |
+| `solara_aoi_gee_app` | The same with Earth Engine, against a SEPAL session                                  |
+| `solara_raster_app`  | Local rasters on the map, off-loop preparation                                       |
+| `solara_vector_app`  | Local vector tiles from a PMTiles archive                                            |
+| `solara_chart_app`   | A chart in every place an app mounts one                                             |

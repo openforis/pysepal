@@ -13,7 +13,8 @@ The full documentation is available `here <https://pysepal.readthedocs.io/en/lat
 
 We are happy to receive feedback and we welcome any kind of contribution.
 
-.. image:: https://raw.githubusercontent.com/openforis/pysepal/main/docs/source/_image/sepal_ui_demo.gif
+.. image:: https://raw.githubusercontent.com/openforis/pysepal/main/docs/source/_image/readme-map-app-ndvi.jpg
+    :alt: Sentinel-2 NDVI in the map demo, light and dark theme
 
 Table of content
 ----------------
@@ -23,5 +24,5 @@ Table of content
 
     installation
     authors
-    inspiration
+    demo-apps
     contribute
