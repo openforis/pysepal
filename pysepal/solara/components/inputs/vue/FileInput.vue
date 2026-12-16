@@ -23,59 +23,141 @@
       </template>
 
       <v-card class="pt-2">
-        <!-- Search field -->
-        <v-text-field
-          ref="searchField"
-          v-model="searchQuery"
-          label="Search files"
-          prepend-inner-icon="class:fa-solid fa-filter"
-          variant="underlined"
-          color="primary"
-          clearable
-          @click:clear="searchQuery = ''"
-          @keydown="handleKeydown"
-          class="mx-4 mb-1"
-        ></v-text-field>
-
-        <!-- Breadcrumb navigation -->
-        <div class="px-4 pb-2 pysepal-file-input-crumbs">
-          <v-breadcrumbs
-            :items="breadcrumbItems"
-            class="pa-0 pysepal-file-input-crumbs-list"
+        <!-- Search field. Wrapped: a card's first child takes the card's top corners -->
+        <div class="px-4 pt-1 pb-3">
+          <v-text-field
+            ref="searchField"
+            v-model="searchQuery"
+            placeholder="Search files"
+            variant="solo"
+            flat
+            density="compact"
+            hide-details
+            clearable
+            @click:clear="searchQuery = ''"
+            @keydown="handleKeydown"
+            @paste="onSearchPaste"
+            class="pysepal-file-input-search"
           >
-            <template v-slot:divider>
-              <v-icon size="small">class:fa-solid fa-chevron-right</v-icon>
-            </template>
-            <template v-slot:item="{ item }">
-              <!-- title is a v-breadcrumbs-item prop (the label), so the tooltip goes on a span -->
-              <v-breadcrumbs-item
-                :disabled="item.disabled"
-                @click="navigateToPath(item.path)"
-                class="pysepal-file-input-crumb"
+            <template v-slot:prepend-inner>
+              <v-icon size="x-small" class="mr-2"
+                >class:fa-solid fa-filter</v-icon
               >
-                <span :title="item.tooltip || item.text">
-                  <v-icon v-if="item.isHome" size="small"
-                    >class:fa-solid fa-home</v-icon
-                  >
-                  <span v-else>{{ item.text }}</span>
-                </span>
-              </v-breadcrumbs-item>
             </template>
-          </v-breadcrumbs>
+          </v-text-field>
         </div>
 
-        <v-progress-linear
-          v-if="loading"
-          indeterminate
-          color="primary"
-          bg-color="menu"
-        />
+        <!-- Breadcrumb, as SEPAL's: the house, then as many of the last folders
+             as fit; the folders above them gather behind "…", which lists them -->
+        <nav ref="crumbs" class="px-4 pb-2 pysepal-file-input-crumbs">
+          <span class="pysepal-file-input-crumbs__fixed">
+            <span
+              v-if="!homeItem.disabled"
+              class="pysepal-file-input-crumbs__link"
+              role="link"
+              tabindex="0"
+              :title="homeItem.tooltip"
+              @click="navigateToPath(homeItem.path)"
+              @keydown.enter="navigateToPath(homeItem.path)"
+            >
+              <v-icon size="small">class:fa-solid fa-home</v-icon>
+            </span>
+            <v-icon v-else size="small" :title="homeItem.tooltip"
+              >class:fa-solid fa-home</v-icon
+            >
+            <v-icon size="x-small" class="pysepal-file-input-crumbs__separator">
+              class:fa-solid fa-chevron-right
+            </v-icon>
+          </span>
+          <span
+            v-if="hiddenCrumbs.length"
+            class="pysepal-file-input-crumbs__fixed"
+          >
+            <!-- Not closed by a click on a folder: Vuetify 3 would close the
+                 file menu with it. The refit of the new path closes it. -->
+            <v-menu
+              v-model="hiddenCrumbsOpen"
+              location="bottom"
+              open-on-hover
+              :close-delay="200"
+              :close-on-content-click="false"
+            >
+              <template v-slot:activator="{ props }">
+                <!-- A hover menu binds no click: Enter and Space open it here -->
+                <v-btn
+                  icon
+                  size="x-small"
+                  variant="text"
+                  v-bind="props"
+                  @click="hiddenCrumbsOpen = true"
+                  :aria-label="hiddenCrumbs.length + ' folders above'"
+                >
+                  <v-icon size="x-small">class:fa-solid fa-ellipsis</v-icon>
+                </v-btn>
+              </template>
+              <v-list density="compact" bg-color="menu">
+                <v-list-item
+                  v-for="item in hiddenCrumbs"
+                  :key="item.path"
+                  class="pysepal-file-input-item"
+                  @click="navigateToPath(item.path)"
+                >
+                  <template v-slot:prepend>
+                    <v-icon size="small" class="mr-3 pysepal-file-input-folder">
+                      class:fa-solid fa-folder-open
+                    </v-icon>
+                  </template>
+                  <v-list-item-title>{{ item.text }}</v-list-item-title>
+                </v-list-item>
+              </v-list>
+            </v-menu>
+          </span>
+          <span
+            v-for="(item, index) in shownCrumbs"
+            :key="item.path"
+            class="pysepal-file-input-crumbs__segment"
+          >
+            <v-icon
+              v-if="index || hiddenCrumbs.length"
+              size="x-small"
+              class="pysepal-file-input-crumbs__separator"
+            >
+              class:fa-solid fa-chevron-right
+            </v-icon>
+            <span
+              v-if="item.disabled"
+              class="pysepal-file-input-crumbs__name"
+              aria-current="page"
+              :title="crumbCut ? item.text : null"
+              >{{ item.text }}</span
+            >
+            <span
+              v-else
+              class="pysepal-file-input-crumbs__name pysepal-file-input-crumbs__link"
+              role="link"
+              tabindex="0"
+              @click="navigateToPath(item.path)"
+              @keydown.enter="navigateToPath(item.path)"
+              >{{ item.text }}</span
+            >
+          </span>
+        </nav>
+
+        <!-- A fixed height: the bar and the list change, the menu does not -->
+        <div class="pysepal-file-input-progress">
+          <v-progress-linear
+            v-if="loading"
+            indeterminate
+            color="primary"
+            bg-color="menu"
+          />
+        </div>
 
         <!-- File list -->
         <v-list
           ref="fileList"
           bg-color="menu"
-          :max-height="300"
+          :height="250"
           class="pysepal-file-input-list"
           style="overflow: auto"
         >
@@ -86,6 +168,7 @@
               :active="isSelected(item)"
               color="primary"
               @click="!isKeyboardNavigation && onFileSelect(item)"
+              class="pysepal-file-input-item"
               :class="{
                 'pysepal-file-input-item--active': selectedIndex === index,
               }"
@@ -95,6 +178,9 @@
                 <v-icon
                   :icon="'class:' + getIconName(item)"
                   :color="getIconColor(item)"
+                  :class="{
+                    'pysepal-file-input-folder': item.type === 'directory',
+                  }"
                 />
               </template>
               <v-list-item-title
@@ -138,9 +224,16 @@
 
           <!-- No files message -->
           <v-list-item v-if="!filteredItems.length">
-            <v-list-item-title class="font-italic text-grey text-center">
+            <v-list-item-title
+              class="text-center"
+              :class="
+                pathError ? 'text-error text-wrap' : 'font-italic text-grey'
+              "
+            >
               {{
-                searchQuery
+                pathError
+                  ? pathError
+                  : searchQuery
                   ? 'No files matching "' + searchQuery + '"'
                   : getEmptyMsg()
               }}
@@ -152,40 +245,82 @@
 
     <v-text-field
       v-if="!multiple"
+      ref="valueField"
       v-model="value"
       readonly
       label="Selected file"
       variant="underlined"
       color="primary"
-      class="ml-2 pysepal-file-input-field"
+      class="ml-2 pysepal-file-input-field pysepal-file-input-value"
+      @click="showFileMenu = true"
       :error-messages="getErrorMessages"
     >
       <template v-slot:append-inner>
         <v-btn
+          v-if="value"
+          icon
+          variant="text"
+          size="small"
+          :color="copied === null ? 'primary' : copied ? 'success' : 'error'"
+          :title="
+            copied === null ? 'Copy the path' : copied ? 'Copied' : 'Not copied'
+          "
+          @click.stop="copyPath"
+        >
+          <v-icon size="small">
+            {{
+              copied === null
+                ? "class:fa-regular fa-copy"
+                : copied
+                ? "class:fa-solid fa-circle-check"
+                : "class:fa-solid fa-circle-xmark"
+            }}
+          </v-icon>
+        </v-btn>
+        <v-btn
           v-if="clearable"
           icon
           variant="text"
-          density="comfortable"
+          size="small"
           color="primary"
           @click.stop="reset"
         >
-          <v-icon>class:fa-solid fa-times</v-icon>
+          <v-icon size="small">class:fa-solid fa-times</v-icon>
         </v-btn>
         <v-btn
           icon
           variant="text"
-          density="comfortable"
+          size="small"
           color="primary"
           @click.stop="reloadFiles"
         >
-          <v-icon>class:fa-solid fa-sync-alt</v-icon>
+          <v-icon size="small">class:fa-solid fa-sync-alt</v-icon>
         </v-btn>
       </template>
     </v-text-field>
 
+    <!-- The whole path, one folder a row as SEPAL's, where the field cuts it.
+         Mounted only then, so it never opens on a path that fits. -->
+    <v-tooltip
+      v-if="!multiple && valueCut"
+      location="bottom"
+      :activator="valueInput"
+      content-class="pysepal-file-input-path-tip"
+      :open-delay="300"
+    >
+      <span class="pysepal-file-input-path">
+        <span
+          v-for="(name, level) in valueFolders"
+          :key="level"
+          :style="{ paddingLeft: level * 0.75 + 'em' }"
+          >/{{ name }}</span
+        >
+      </span>
+    </v-tooltip>
+
     <!-- One count chip; its menu lists the selected paths, a click removes one -->
     <v-select
-      v-else
+      v-if="multiple"
       :model-value="selectedPaths"
       :items="selectedPaths"
       multiple
@@ -219,24 +354,24 @@
           v-if="clearable"
           icon
           variant="text"
-          density="comfortable"
+          size="small"
           color="primary"
           @click.stop="reset"
           @mousedown.stop
           @mouseup.stop
         >
-          <v-icon>class:fa-solid fa-times</v-icon>
+          <v-icon size="small">class:fa-solid fa-times</v-icon>
         </v-btn>
         <v-btn
           icon
           variant="text"
-          density="comfortable"
+          size="small"
           color="primary"
           @click.stop="reloadFiles"
           @mousedown.stop
           @mouseup.stop
         >
-          <v-icon>class:fa-solid fa-sync-alt</v-icon>
+          <v-icon size="small">class:fa-solid fa-sync-alt</v-icon>
         </v-btn>
       </template>
     </v-select>
@@ -257,6 +392,18 @@ module.exports = {
       selectedIndex: null,
       isKeyboardNavigation: false,
       enteredFolderAt: 0,
+      // The folder to highlight once its parent is listed: the one just left.
+      returnTo: null,
+      crumbMax: null,
+      crumbCut: false,
+      hiddenCrumbsOpen: false,
+      // The path last sent to Python to find, and the one path_error is about.
+      sentPath: null,
+      errorPath: null,
+      valueInput: null,
+      valueCut: false,
+      // null, or whether the last copy worked while its icon says so.
+      copied: null,
     };
   },
 
@@ -343,8 +490,41 @@ module.exports = {
       return items;
     },
 
+    valueFolders() {
+      return this.multiple
+        ? []
+        : String(this.value || "")
+            .split("/")
+            .filter(Boolean);
+    },
+
+    homeItem() {
+      return this.breadcrumbItems[0];
+    },
+
+    // The last folders of the path that fit (all of them until fitted).
+    shownCrumbs() {
+      const path = this.breadcrumbItems.slice(1);
+      return this.crumbMax === null
+        ? path
+        : path.slice(Math.max(0, path.length - this.crumbMax));
+    },
+
+    hiddenCrumbs() {
+      const path = this.breadcrumbItems.slice(1);
+      return path.slice(0, path.length - this.shownCrumbs.length);
+    },
+
     getErrorMessages() {
       return this.error_messages;
+    },
+
+    // Shown while the search holds the path it is about. The browser never
+    // clears path_error: its clear could reach Python after the next find
+    // and wipe that find's error.
+    pathError() {
+      const query = (this.searchQuery || "").trim();
+      return this.path_error && query === this.errorPath ? this.path_error : "";
     },
 
     selectedPaths() {
@@ -362,6 +542,25 @@ module.exports = {
   },
 
   watch: {
+    value() {
+      this.copied = null;
+      this.$nextTick(this.measureValue);
+    },
+
+    // The value field is a new element after each switch.
+    multiple() {
+      this.valueCut = false;
+      this.$nextTick(this.bindValueInput);
+    },
+
+    path_error() {
+      this.errorPath = this.sentPath;
+    },
+
+    breadcrumbItems() {
+      this.refitCrumbs();
+    },
+
     searchQuery() {
       // Auto-select first item when searching
       if (this.searchQuery && this.filteredItems.length > 0) {
@@ -380,6 +579,19 @@ module.exports = {
       }
     },
 
+    // Cleared once shown, so the same path pasted again is shown again.
+    found_path(path) {
+      if (!path) return;
+      this.found_path = "";
+      this.showFound(path);
+    },
+
+    // A tick later: the filteredItems watcher clears the highlight of a new
+    // listing, and Vue 3 gives no order between the two watchers.
+    file_list() {
+      this.$nextTick(this.highlightReturn);
+    },
+
     showFileMenu(isOpen) {
       if (isOpen) {
         // Focus and select search field when menu opens
@@ -393,7 +605,50 @@ module.exports = {
     },
   },
 
+  mounted() {
+    // A menu that opens, or a wider one, may hold more of the path; a wider
+    // field may no longer cut the value.
+    this.resizeObserver = new ResizeObserver((entries) =>
+      entries.forEach(({ target }) =>
+        target === this.valueInput ? this.measureValue() : this.refitCrumbs()
+      )
+    );
+    this.resizeObserver.observe(this.$refs.crumbs);
+    this.bindValueInput();
+  },
+
+  beforeUnmount() {
+    this.resizeObserver.disconnect();
+    clearTimeout(this.copiedTimeout);
+  },
+
   methods: {
+    // "…" and its menu unmount until refitted. A menu unmounted open never
+    // reports it closed, and the next one would mount open.
+    refitCrumbs() {
+      this.hiddenCrumbsOpen = false;
+      this.crumbMax = null;
+      this.$nextTick(this.fitCrumbs);
+    },
+
+    // One folder gathers behind "…" at a time until no name is cut. Each pass
+    // runs before the browser paints, so only the fitted path is ever seen.
+    // Only the last folder, kept whatever its length, may stay cut.
+    fitCrumbs() {
+      const row = this.$refs.crumbs;
+      // A closed menu is not laid out: nothing to measure until it opens.
+      if (!row || !row.clientWidth) return;
+      const cut = [
+        ...row.querySelectorAll(".pysepal-file-input-crumbs__name"),
+      ].some((name) => name.scrollWidth > name.clientWidth);
+      if (cut && this.shownCrumbs.length > 1) {
+        this.crumbMax = this.shownCrumbs.length - 1;
+        this.$nextTick(this.fitCrumbs);
+      } else {
+        this.crumbCut = cut;
+      }
+    },
+
     normalizePath(path) {
       // Handle empty string (remote root) and null/undefined
       if (path === null || path === undefined) {
@@ -421,14 +676,15 @@ module.exports = {
           field.focus();
         }
 
+        // The menu shows its content a frame after it opens; until then focus()
+        // does nothing, so only a focused input counts.
         const input = field.$el?.querySelector("input");
         if (input) {
           input.focus();
           input.select();
-          return true;
         }
 
-        return false;
+        return !!input && document.activeElement === input;
       };
 
       this.$nextTick(() => {
@@ -458,14 +714,117 @@ module.exports = {
         : "No files available";
     },
 
+    measureValue() {
+      const input = this.valueInput;
+      this.valueCut = !!input && input.scrollWidth > input.clientWidth;
+    },
+
+    bindValueInput() {
+      if (this.valueInput) this.resizeObserver.unobserve(this.valueInput);
+      this.valueInput =
+        this.$refs.valueField?.$el?.querySelector("input") || null;
+      if (this.valueInput) this.resizeObserver.observe(this.valueInput);
+      this.measureValue();
+    },
+
+    // The clipboard API needs a secure context: plain http other than
+    // localhost, or a frame without clipboard-write, falls back to the older
+    // copy command. Its textarea goes in the component, where the focus trap
+    // of a dialog around it leaves it the focus the command needs.
+    async copyPath() {
+      const path = this.value;
+      let copied;
+      try {
+        await navigator.clipboard.writeText(path);
+        copied = true;
+      } catch (error) {
+        const focused = document.activeElement;
+        const area = document.createElement("textarea");
+        area.value = path;
+        area.readOnly = true;
+        area.style.position = "fixed";
+        area.style.opacity = "0";
+        this.$el.appendChild(area);
+        try {
+          area.focus();
+          area.select();
+          copied = document.execCommand("copy");
+        } catch (error) {
+          copied = false;
+        } finally {
+          area.remove();
+          focused?.focus?.();
+        }
+      }
+      if (path !== this.value) return;
+      this.copied = copied;
+      clearTimeout(this.copiedTimeout);
+      this.copiedTimeout = setTimeout(() => (this.copied = null), 1000);
+    },
+
     reset() {
       this.value = this.multiple ? [] : "";
       this.error_messages = [];
     },
 
+    // Python finds a pasted path and sends it back in found_path, or says why
+    // not in path_error and the path stays in the search box to edit. Other
+    // text only filters.
+    onSearchPaste(event) {
+      const text = (event.clipboardData?.getData("text") || "").trim();
+      if (!text.includes("/")) return;
+      event.preventDefault();
+      this.searchQuery = text;
+      this.lookUp(text);
+    },
+
+    lookUp(path) {
+      this.sentPath = path;
+      this.find_path(path);
+    },
+
+    // Its folder is open: search its name there and highlight it, for Enter to
+    // pick. The highlight waits for the search's own, on the first match.
+    showFound(path) {
+      const target = this.normalizePath(path);
+      if (target === this.normalizePath(this.current_folder)) {
+        this.searchQuery = "";
+        return;
+      }
+      this.searchQuery = target.split("/").pop();
+      this.$nextTick(() => this.highlight(target));
+    },
+
+    highlight(path) {
+      const index = this.filteredItems.findIndex(
+        (item) => this.normalizePath(item.path) === path
+      );
+      if (index >= 0) {
+        this.selectedIndex = index;
+        this.scrollToSelected();
+      }
+    },
+
+    // The folder right under `target` on the way down to `current`, or null
+    // when `target` is not above `current`.
+    childOnTheWay(target, current) {
+      const prefix =
+        target === "" || target.endsWith("/") ? target : target + "/";
+      if (current === target || !current.startsWith(prefix)) return null;
+      return prefix + current.slice(prefix.length).split("/")[0];
+    },
+
+    // Back in a folder, the one just left is highlighted, as in a file manager.
+    highlightReturn() {
+      const returnTo = this.returnTo;
+      this.returnTo = null;
+      if (returnTo !== null) this.highlight(returnTo);
+    },
+
     navigateToPath(path) {
       const targetPath = this.normalizePath(path);
       const currentPath = this.normalizePath(this.current_folder);
+      this.returnTo = this.childOnTheWay(targetPath, currentPath);
 
       if (targetPath !== currentPath) {
         this.current_folder = targetPath;
@@ -516,6 +875,7 @@ module.exports = {
     onFileSelect(item) {
       if (item.type === "directory") {
         // Navigate to folder
+        this.returnTo = null;
         this.current_folder = item.path;
         this.enteredFolderAt = Date.now();
         // Clear search and selection, refocus
@@ -632,7 +992,12 @@ module.exports = {
           break;
         case "Enter":
           event.preventDefault();
-          if (this.filteredItems.length > 0 && this.selectedIndex !== null) {
+          if ((this.searchQuery || "").includes("/")) {
+            this.lookUp(this.searchQuery.trim());
+          } else if (
+            this.filteredItems.length > 0 &&
+            this.selectedIndex !== null
+          ) {
             this.isKeyboardNavigation = true;
             this.onFileSelect(this.filteredItems[this.selectedIndex]);
             setTimeout(() => {
@@ -662,7 +1027,7 @@ module.exports = {
 
     getFileMetadata(item) {
       const fileMetadata = {
-        "": { color: "primary-contrast", icon: "fa-regular fa-folder" },
+        "": { color: null, icon: "fa-solid fa-folder-open" },
         ".csv": { color: "secondary-contrast", icon: "fa-solid fa-table" },
         ".txt": { color: "secondary-contrast", icon: "fa-solid fa-table" },
         ".tif": { color: "secondary-contrast", icon: "fa-regular fa-image" },
@@ -752,38 +1117,126 @@ module.exports = {
   }
 }
 
-.pysepal-file-input-crumbs {
-  max-width: 100%;
-  overflow-x: auto;
-  overflow-y: hidden;
+/* Close to SEPAL's search box: a faint fill and border, rounded corners. */
+.pysepal-file-input-search .v-field {
+  border-radius: 8px;
+  --v-input-control-height: 34px;
+  font-size: 14px;
+  border: 1px solid transparent;
+  transition: background-color 100ms ease, border-color 100ms ease;
+}
+.pysepal-file-input-search .v-field__input {
+  min-height: 34px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+.v-theme--dark .pysepal-file-input-search .v-field {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+.v-theme--dark .pysepal-file-input-search .v-field:hover {
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.24);
+}
+.v-theme--dark .pysepal-file-input-search .v-field--focused {
+  border-color: rgba(255, 255, 255, 0.32);
+}
+.v-theme--light .pysepal-file-input-search .v-field {
+  background: rgba(0, 0, 0, 0.04);
+  border-color: rgba(0, 0, 0, 0.12);
+}
+.v-theme--light .pysepal-file-input-search .v-field:hover {
+  background: rgba(0, 0, 0, 0.06);
+  border-color: rgba(0, 0, 0, 0.24);
+}
+.v-theme--light .pysepal-file-input-search .v-field--focused {
+  border-color: rgba(0, 0, 0, 0.38);
 }
 
-.pysepal-file-input-crumbs::-webkit-scrollbar {
+.pysepal-file-input-path {
+  display: grid;
+  justify-items: start;
+  white-space: nowrap;
+}
+
+/* The value field opens the browser, like the button. */
+.pysepal-file-input-value input {
+  cursor: pointer;
+}
+
+.pysepal-file-input-progress {
   height: 4px;
 }
 
-.pysepal-file-input-crumbs::-webkit-scrollbar-thumb {
-  background: rgba(0, 0, 0, 0.2);
-  border-radius: 2px;
-}
-
-.pysepal-file-input-crumbs-list {
-  flex-wrap: nowrap !important;
+/* The path never scrolls: fitCrumbs gathers what does not fit behind "…".
+   The containment keeps the path from widening the menu, which would grow to
+   fit it. A fixed height, as the home icon alone is shorter than a name. */
+.pysepal-file-input-crumbs {
+  contain: inline-size;
+  display: flex;
+  align-items: center;
+  height: 29px;
+  overflow: hidden;
   white-space: nowrap;
-  line-height: 1rem;
+  font-size: 14px;
 }
-
-.pysepal-file-input-crumb {
-  cursor: pointer;
-  max-width: 150px;
+.pysepal-file-input-crumbs__fixed,
+.pysepal-file-input-crumbs__segment {
+  display: flex;
+  align-items: center;
+}
+.pysepal-file-input-crumbs__fixed {
+  flex-shrink: 0;
+}
+/* Without min-width: 0 a flex item never shrinks below its text. */
+.pysepal-file-input-crumbs__segment,
+.pysepal-file-input-crumbs__name {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.pysepal-file-input-crumbs__name {
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
-  display: inline-block;
+}
+.pysepal-file-input-crumbs__separator {
+  margin: 0 6px;
+  opacity: 0.5;
+}
+/* The padding makes room inside the name for an underline its overflow would
+   cut; the margin takes that room back out of the row. */
+.pysepal-file-input-crumbs__link {
+  cursor: pointer;
+  opacity: 0.7;
+  text-decoration: underline dotted;
+  text-underline-offset: 0.25em;
+  padding-bottom: 0.35em;
+  margin-bottom: -0.35em;
+  transition: opacity 100ms ease;
+}
+.pysepal-file-input-crumbs__link:hover,
+.pysepal-file-input-crumbs__link:focus-visible {
+  opacity: 1;
 }
 
-.pysepal-file-input-crumb:hover:not(.v-breadcrumbs-item--disabled) {
-  text-decoration: underline;
+/* The rows have no Vuetify overlay (see below): a hover tint instead. */
+.pysepal-file-input-item {
+  transition: background-color 120ms ease;
+}
+.pysepal-file-input-item:hover {
+  background-color: color-mix(in srgb, currentColor 8%, transparent);
+}
+
+/* Vuetify 3 dims a list item's icon; as on Vuetify 2, it keeps its colour. */
+.pysepal-file-input-item .v-list-item__prepend > .v-icon {
+  opacity: 1;
+}
+
+/* SEPAL's folder colour, its --info-color in each theme. */
+.v-theme--dark .v-icon.pysepal-file-input-folder {
+  color: hsl(202, 80%, 40%);
+}
+.v-theme--light .v-icon.pysepal-file-input-folder {
+  color: hsl(202, 80%, 36%);
 }
 
 .pysepal-file-input-item--active {
@@ -801,7 +1254,8 @@ module.exports = {
   line-height: 1rem;
 }
 /* A flat list: no hover or active overlay on the rows */
-.pysepal-file-input-list .v-list-item__overlay {
+.pysepal-file-input-list .v-list-item__overlay,
+.pysepal-file-input-item .v-list-item__overlay {
   display: none;
 }
 .pysepal-file-input-size {

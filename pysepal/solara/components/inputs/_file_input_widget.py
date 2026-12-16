@@ -8,6 +8,7 @@ from typing import Optional, Tuple, Union
 
 import ipyvuetify as v
 from pysepal_api import SepalClient
+from pysepal_api.errors import NotFound
 from traitlets import Bool, Int, List, TraitError, Unicode, observe, validate
 from traitlets import Union as UnionTrait
 
@@ -89,6 +90,10 @@ class FileInputWidget(v.VuetifyTemplate):
     select_folders = Bool(False).tag(sync=True)
     clearable = Bool(True).tag(sync=True)
     error_messages = List([]).tag(sync=True)
+    found_path = Unicode("").tag(sync=True)
+    "A path pasted or typed in the browser, found for it to highlight."
+    path_error = Unicode("").tag(sync=True)
+    "Why the last path pasted or typed in the browser was not found."
 
     root = Unicode("/").tag(sync=True)
 
@@ -166,6 +171,43 @@ class FileInputWidget(v.VuetifyTemplate):
         except PathOutsideRootError:
             return False
         return resolved.is_relative_to(PurePosixPath(self.root))
+
+    def vue_find_path(self, path: str) -> None:
+        """Find a path pasted or typed in the browser: its folder opens, nothing is selected."""
+        path = str(path).strip()
+        try:
+            entry = self._entry(path)
+        except Exception as error:
+            log.error(f"Failed to look for {path}: {error}")
+            self.path_error = msg("widgets.fileinput.lookup_failed", path=path, error=error)
+            return
+        if entry is None:
+            self.path_error = msg("widgets.fileinput.not_found", path=path)
+            return
+
+        self.path_error = ""
+        folder = self.root if entry.path == self.root else str(PurePosixPath(entry.path).parent)
+        if folder == self.current_folder:
+            # no change to list it again, and the entry can be newer than the listing
+            self.load_files()
+        self.current_folder = folder
+        self.found_path = entry.path
+
+    def _entry(self, path: str) -> Optional[FileDetails]:
+        """The folder, or the file this input takes, at a path inside the root.
+
+        None when there is none; other failures to list its folder raise.
+        """
+        if not path or not self._allows(path):
+            return None
+        resolved = self.filesystem.resolve(path)
+        if str(resolved) == self.root:
+            return FileDetails(name=resolved.name, path=self.root, type="directory", size=0)
+        try:
+            listing = self.filesystem.list(str(resolved.parent), extensions=self.extensions)
+        except (FileNotFoundError, NotADirectoryError, NotFound):
+            return None
+        return next((entry for entry in listing.files if entry.name == resolved.name), None)
 
     @validate("current_folder")
     def _keep_folder_in_root(self, proposal):
