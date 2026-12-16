@@ -207,13 +207,22 @@ def split_belt(entries: Sequence, slots: int) -> tuple:
 @solara.component
 def BeltMenu(entries: Sequence[Mapping]):
     """Render the belt's menu button and the entries that did not fit."""
-    activator = rv.ListItem(
+    # ipyvue spreads both v_bind and v_on, so the item takes the menu's and the
+    # tooltip's activator props; a "title" attribute would be VListItem's prop.
+    item = rv.ListItem(
         v_bind="menu.props",
+        v_on="tooltip.props",
         link=True,
         prepend_icon="mdi-dots-horizontal",
         class_="sepal-mapapp__item"
         + (" active-step" if any(e.get("active") for e in entries) else ""),
-        attributes={"title": msg("map_app.more"), "aria-label": msg("map_app.more")},
+        attributes={"aria-label": msg("map_app.more")},
+    )
+    # the label as a child: ipyvue always passes a default slot, which wins over ``text``
+    activator = rv.Tooltip(
+        location="bottom",
+        children=[msg("map_app.more")],
+        v_slots=[{"name": "activator", "variable": "tooltip", "children": item}],
     )
     with rv.Menu(
         location="bottom end",
