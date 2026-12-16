@@ -24,7 +24,6 @@ dependencies = [
     # Vuetify 3. pysepal 5 dropped ipyvuetify 1 (Vuetify 2) and sepalwidgets with it;
     # 3.1 is the oldest release it is tested on.
     "ipyvuetify>=3.1,<4",
-    "markdown",
     "ipyleaflet>=0.14.0",  # to have access to data member in edition
     # earthengine management
     "earthengine-api>1.6.0",
@@ -100,7 +99,6 @@ test = [
     "pytest-deadfixtures",
     "pytest-rerunfailures",
     "Flake8-pyproject",
-    "nbmake",
     "pytest-regressions",
     "tomli",
     "colorlog"
