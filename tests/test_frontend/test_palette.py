@@ -8,7 +8,8 @@ from pysepal.frontend import styles
 
 def test_palettes_carry_every_pysepal_colour() -> None:
     """Check that both palettes name the same 14 colours, including the contrasts."""
-    assert set(styles.DARK_THEME) == set(styles.LIGHT_THEME) == set(styles.TYPES)
+    assert set(styles.DARK_THEME) == set(styles.LIGHT_THEME)
+    assert {name.replace("_", "-") for name in styles.DARK_THEME} == set(styles.TYPES)
     assert styles.DARK_THEME["primary_contrast"] == "#bf8f2d"
     assert styles.LIGHT_THEME["error"] == "#FF5252"
 
@@ -25,6 +26,8 @@ def test_apply_palette_sets_surface_and_custom_colors() -> None:
     assert dark.surface == "#1E1E1E"
     assert dark.custom_theme_colors["menu"] == "#1e1e1e"
     assert dark.custom_theme_colors["primary-contrast"] == "#bf8f2d"
+    # every name in TYPES reaches Vuetify under that spelling
+    assert set(dark.custom_theme_colors) | set(styles._STANDARD_COLORS) == set(styles.TYPES)
     assert dark.custom_theme_colors["accent"] == "#272727"
     assert "primary" not in dark.custom_theme_colors
 

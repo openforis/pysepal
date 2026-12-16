@@ -209,9 +209,10 @@ def next_string(string: str) -> str:
 
 @versionadded(version="2.7.1")
 def set_type(color: str) -> str:
-    r"""Return a pre-defined material colors based on the requested type\_ parameter.
+    """Return the colour if it is one of pysepal's, else "info" with a warning.
 
-    If the parameter is not a predefined color, fallback to "info" and will raise a warning. the colors can only be selected from ["primary", "secondary", "accent", "error", "info", "success", "warning", "anchor"].
+    The names are those of :data:`pysepal.frontend.styles.TYPES`, hyphenated as
+    a ``color`` prop takes them (``"primary-contrast"``).
 
     Args:
         color: the requested color

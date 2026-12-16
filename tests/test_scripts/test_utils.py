@@ -231,6 +231,10 @@ def test_set_style() -> None:
         res = su.set_type("toto")
         assert res == "info"
 
+    # the Vuetify 2 spelling of a custom colour
+    with pytest.warns(SepalWarning):
+        assert su.set_type("primary_contrast") == "info"
+
     return
 
 

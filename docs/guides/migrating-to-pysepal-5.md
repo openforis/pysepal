@@ -43,6 +43,13 @@ These stay:
 
 ## What changed
 
+pysepal's own theme colours are Vuetify 3 custom colours, spelled with a
+hyphen: `color="primary-contrast"` and `"secondary-contrast"`, not
+`primary_contrast`. Vuetify reads an unknown name as a CSS colour, so the old
+spelling paints nothing. `pysepal.frontend.styles.TYPES` and
+`pysepal.scripts.utils.set_type()` use the new names; the attributes of
+`pysepal.color` (`pysepal.color.primary_contrast`) do not change.
+
 The select items that pysepal builds use the Vuetify 3 shape. Code
 that reads `item["text"]` must read `item["title"]`. This covers:
 

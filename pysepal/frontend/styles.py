@@ -34,9 +34,9 @@ JS_DIR: Path = Path(__file__).parent / "js"
 TYPES: Tuple[str, ...] = (
     "info",
     "primary",
-    "primary_contrast",
+    "primary-contrast",
     "secondary",
-    "secondary_contrast",
+    "secondary-contrast",
     "accent",
     "error",
     "success",
@@ -47,7 +47,11 @@ TYPES: Tuple[str, ...] = (
     "bg",
     "menu",
 )
-"The different types defined by ipyvuetify"
+"""The pysepal colour names, as a ``color`` prop takes them.
+
+The palettes below key them in snake case (``primary_contrast``), as the
+attributes of ``pysepal.color``; Vuetify 3 gets the custom ones hyphenated.
+"""
 
 
 DARK_THEME = {
