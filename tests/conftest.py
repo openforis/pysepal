@@ -68,19 +68,6 @@ def _wait_for_task(task: ee.batch.Task, timeout: float = 900) -> None:
         time.sleep(5)
 
 
-# -- SEPAL related parameters --------------------------------------------------
-
-
-@pytest.fixture(scope="session")
-def file_start() -> str:
-    """The start of any link to the sepal platform.
-
-    Args:
-        the value of the sandbox path
-    """
-    return "https://sepal.io/api/sandbox/jupyter/files/"
-
-
 # -- Access files from the project ---------------------------------------------
 
 # init pyplot with the non interactive backend and use it in the rest of the tests
@@ -233,19 +220,6 @@ def fake_asset(gee_dir: Path) -> Path:
         the path to the dir
     """
     return gee_dir / "feature_collection"
-
-
-@pytest.fixture(scope="session")
-def gee_user_dir(gee_dir: Path) -> Path:
-    """Return the path to the gee_dir assets.
-
-    Args:
-        gee_dir: the path to the session defined GEE directory
-
-    Returns:
-        the path to gee_dir
-    """
-    return gee_dir
 
 
 @pytest.fixture(scope="session")

@@ -3,8 +3,7 @@
     "title": "PySepal Map App"
   },
   "panel": {
-    "title": "Tools",
-    "description": "Select an area, process it, then inspect and export the results."
+    "title": "Tools"
   },
   "steps": {
     "files": "Files"

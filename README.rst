@@ -8,6 +8,10 @@ pysepal
     `sepal-ui` has been renamed to `pysepal`. pysepal 4.0 removed the ``sepal_ui``
     compatibility package: ``import sepal_ui`` no longer works, use ``import pysepal``.
 
+.. note::
+
+    pysepal 5 needs ipyvuetify 3 and removed the ipyvuetify 1 widgets (``pysepal.sepalwidgets`` and the widgets built on it). An app that still uses them stays on ``pysepal<5`` until it moves to the Solara components. See `the migration note <docs/guides/migrating-to-pysepal-5.md>`__.
+
 .. image:: https://img.shields.io/badge/License-MIT-yellow.svg?logo=opensourceinitiative&logoColor=white
     :target: https://opensource.org/licenses/MIT
     :alt: License: MIT
@@ -57,7 +61,7 @@ Currently translated in the following languages:
    * - English
      - Français
      - Español
-     - 中国人
+     - 中文
    * - .. image:: https://img.shields.io/static/v1?label=en&message=100%&logo=crowdin&logoColor=white&color=blue
      - .. image:: https://img.shields.io/badge/dynamic/json?label=fr&logo=crowdin&logoColor=white&query=%24.progress.2.data.translationProgress&url=https%3A%2F%2Fbadges.awesome-crowdin.com%2Fstats-15167678-506362.json
      - .. image:: https://img.shields.io/badge/dynamic/json?logoColor=white&label=es-ES&logo=crowdin&query=%24.progress.1.data.translationProgress&url=https%3A%2F%2Fbadges.awesome-crowdin.com%2Fstats-15167678-506362.json

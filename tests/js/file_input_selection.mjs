@@ -1,22 +1,30 @@
 // Drives FileInput.vue's own selection methods, so the browser side of
 // multiple mode is tested rather than trusted.
+//
+// node file_input_selection.mjs <FileInput.vue> <JSON of the widget's trait defaults>
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 
 const source = readFileSync(process.argv[2], "utf8");
 const script = source.split("<script>")[1].split("</script>")[0];
-const literal = script
-  .slice(script.search(/^export default/m) + "export default".length)
-  .trim()
-  .replace(/;\s*$/, "");
+const traits = JSON.parse(process.argv[3]);
 
+// Evaluated as a CommonJS body that sets module.exports
 let now = 10_000;
-const component = runInNewContext(`(${literal})`, {
+const module = { exports: {} };
+runInNewContext(script, {
+  module,
+  exports: module.exports,
   window: {},
   Date: { now: () => now },
   setTimeout: () => 0,
 });
+const component = module.exports;
+
+// Like ipyvue, the synced traits are the component's data: the template must not
+// declare them as props, which Vue 3 would read in their place.
+assert.equal(component.props, undefined);
 
 function mount(props = {}) {
   const found = [];
@@ -26,12 +34,10 @@ function mount(props = {}) {
     $nextTick: (callback) => callback && ticks.push(callback),
     tick: () => ticks.splice(0).forEach((callback) => callback()),
     found,
+    // ipyvue's call of the widget's vue_find_path
     find_path: (path) => found.push(path),
+    ...structuredClone(traits),
   };
-  for (const [name, prop] of Object.entries(component.props)) {
-    instance[name] =
-      typeof prop.default === "function" ? prop.default() : prop.default;
-  }
   Object.assign(instance, component.data(), props);
   for (const [name, method] of Object.entries(component.methods)) {
     instance[name] = method.bind(instance);
@@ -142,6 +148,21 @@ both.onFileSelect(folder("/r/sub"));
 assert.equal(both.current_folder, "/r/sub");
 assert.deepEqual([...both.value], ["/r/sub"]);
 
+// icons and the keyboard-selected row use the Vuetify 3 theme colours
+const themed = mount();
+assert.equal(themed.getIconColor(file("/r/a.csv")), "secondary-contrast");
+// a folder takes SEPAL's folder colour from its class, not a theme colour
+assert.equal(themed.getIconColor(folder("/r/sub")), null);
+assert.equal(themed.getIconColor(file("/r/notes.xyz")), "anchor");
+assert.equal(Object.keys(themed.getItemStyle(0)).length, 0);
+assert.equal(Object.keys(themed.getTitleStyle(0)).length, 0);
+themed.selectedIndex = 0;
+assert.equal(
+  themed.getItemStyle(0).borderLeft,
+  "3px solid rgb(var(--v-theme-primary))"
+);
+assert.equal(themed.getTitleStyle(0).color, "rgb(var(--v-theme-primary))");
+
 // a path pasted in the search box goes to Python to find; other text only
 // filters
 const paste = (text) => ({
@@ -206,6 +227,16 @@ remote.file_list = [folder("data"), folder("other")];
 remote.highlightReturn();
 assert.equal(remote.selectedIndex, 0);
 
+// a new listing highlights the folder left a tick later, after the
+// filteredItems watcher clears the old highlight
+const later = mount({ root: "/r", current_folder: "/r/a" });
+later.navigateToParent();
+later.file_list = [folder("/r/a"), folder("/r/b")];
+component.watch.file_list.call(later);
+assert.equal(later.selectedIndex, null);
+later.tick();
+assert.equal(later.selectedIndex, 0);
+
 // an error shows only while the search holds the path it is about, and the
 // browser never clears path_error: its clear could wipe the next find's error
 const errors = mount({ root: "/r", current_folder: "/r" });
@@ -234,3 +265,13 @@ const crumbs = mount({ root: "/r", current_folder: "/r/a/b/c" });
 crumbs.hiddenCrumbsOpen = true;
 crumbs.refitCrumbs();
 assert.equal(crumbs.hiddenCrumbsOpen, false);
+
+// a found path is shown once and cleared, so the same path pasted again shows
+const again = mount({
+  root: "/r",
+  current_folder: "/r/sub",
+  file_list: [file("/r/sub/table.csv")],
+});
+component.watch.found_path.call(again, "/r/sub/table.csv");
+assert.equal(again.found_path, "");
+assert.equal(again.searchQuery, "table.csv");

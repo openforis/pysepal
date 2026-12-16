@@ -5,7 +5,6 @@ that are typically needed across all pysepal-based applications.
 """
 
 import atexit
-import json
 import logging
 import shutil
 from pathlib import Path
@@ -14,7 +13,7 @@ from typing import Iterator, List, Optional, Tuple, Union
 import solara
 import solara.server.settings
 
-from pysepal.frontend.styles import DARK_THEME, LIGHT_THEME, ThemeColors
+from pysepal.frontend.styles import apply_palette
 from pysepal.scripts.scratch import scratch_dir
 
 from .asset_merger import merge_asset_files
@@ -33,22 +32,8 @@ SHARED_BASE_CSS = Path(__file__).parent.parent / "frontend" / "css" / "base.css"
 
 
 def setup_theme_colors():
-    """Send pysepal's theme colours to Vuetify for the current kernel.
-
-    Solara gives each kernel stock ipyvuetify colour widgets, which sync only
-    Vuetify's own colours, so pysepal's extra ones (``menu``,
-    ``primary_contrast``...) need pysepal's
-    :class:`~pysepal.frontend.styles.ThemeColors`. Safe to call on every render.
-
-    Vuetify styles only the colours it starts with, which
-    :func:`setup_solara_server` sets to pysepal's.
-    """
-    themes = solara.lab.theme.themes
-    for name, colors in (("dark", DARK_THEME), ("light", LIGHT_THEME)):
-        stock = getattr(themes, name)
-        if not isinstance(stock, ThemeColors):
-            stock.close()
-            setattr(themes, name, ThemeColors(_theme_name=name, **colors))
+    """Configure default sepalui theme colors for the application."""
+    apply_palette(solara.lab.theme.themes)
 
 
 _merged_root: Optional[Path] = None
@@ -113,25 +98,10 @@ def setup_solara_server(
         base_css_files=[SHARED_BASE_CSS],
     )
     merged_assets_dir = _merged_root / "assets"
-    _write_vuetify_themes(merged_assets_dir)
     solara.server.settings.assets.extra_locations = [str(merged_assets_dir)]
     logger.debug(f"Asset location set to merged directory: {merged_assets_dir}")
 
     logger.info("Solara server configuration completed successfully")
-
-
-def _write_vuetify_themes(assets_dir: Path) -> None:
-    """Start Vuetify with pysepal's colours, in the ``theme.js`` Solara loads before it.
-
-    Vue 2 tracks only the keys a theme starts with: a colour that a
-    ``ThemeColors`` widget adds later is in the theme but never in its stylesheet.
-    An app's own ``assets/theme.js`` is served first and replaces this one.
-    """
-    themes = {
-        name: {"dark": name == "dark", "colors": colors}
-        for name, colors in (("light", LIGHT_THEME), ("dark", DARK_THEME))
-    }
-    (assets_dir / "theme.js").write_text(f"vuetifyThemes = {json.dumps(themes, indent=2)};\n")
 
 
 def _merged_is_current(sepal_common_assets: Path) -> bool:

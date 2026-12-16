@@ -15,11 +15,9 @@ picked. Nothing in your code passes a language around.
 
 .. note::
 
-    :code:`Translator` still exists for modules written against pysepal 3. It
-    resolves its language when it is constructed, and modules construct it at
-    import, so its text cannot follow a language change. New code
-    should use :code:`catalog()` and :code:`msg()` described here. See
-    ``docs/guides/migration-v4.md`` to move an existing app.
+    Do not use :code:`Translator` in an app. It resolves its language when it is
+    constructed, and modules construct it at import, so its text cannot follow a
+    language change. Use :code:`catalog()` and :code:`msg()` described here.
 
 
 Bind the catalogue
@@ -238,8 +236,9 @@ The numbers become part of the key path:
 Manual
 ^^^^^^
 
-If this is your first translation, copy :code:`en/locale.json` to the target
-folder and replace each message with its translation.
+If this is your first translation, copy the JSON files of :code:`en/` (every
+:code:`*.json` in the folder is read, for example :code:`en/app.json`) to the
+target folder and replace each message with its translation.
 
 If it is not the first, do not copy over what is already translated. Use
 :code:`check()` below to find what is missing.
@@ -307,9 +306,8 @@ a message key and named arguments, then call :code:`msg()` in the owning UI
 context after receiving them.
 
 An application is a Solara component, and :code:`MapApp(...)` from
-:code:`pysepal.solara.components.map_app` is its shell. The shell mounts the
-language selector for you and the selector writes the user's choice here.
-Offer it the languages your catalogue ships:
+:code:`pysepal.solara.components.map_app` is its shell. The shell mounts the language selector for you and the selector writes
+the user's choice here. Offer it the languages your catalogue ships:
 
 .. code-block:: python
 
@@ -322,15 +320,6 @@ For a layout without :code:`MapApp`, mount
 :code:`pysepal.solara.components.locale_select.LocaleSelectComponent(locales=...)`
 inside your component. It writes the same locale.
 
-.. important::
-
-    The legacy :code:`pysepal.sepalwidgets.vue_app.MapApp` is a widget: render
-    it with :code:`MapApp.element(...)`, never the plain :code:`MapApp(...)`
-    constructor. On its own the widget has no render loop, so nothing in it
-    follows the language and no selector is mounted. The same holds for every
-    widget in :code:`pysepal.sepalwidgets`: they are the parts a Solara
-    component renders, not a way to assemble an application.
-
 .. note::
 
     :code:`set_locale()` cannot choose the language your app starts in. A mounted
@@ -340,10 +329,6 @@ inside your component. It writes the same locale.
 
 .. warning::
 
-    An ipywidget keeps the text it was given when it was built. Widgets from
-    :code:`pysepal.sepalwidgets` therefore show the language that was active at
-    that moment. Solara components re-render and follow the language live.
-
-    The legacy map/panel notebook scaffolds also bind catalogues, but their
-    imperative widget layouts do not provide live language switching. Use a
-    Solara layout for new applications.
+    An ipywidget keeps the text it was given when it was built, so it shows the
+    language that was active at that moment. Solara components re-render and
+    follow the language live.

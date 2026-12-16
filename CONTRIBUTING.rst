@@ -136,7 +136,7 @@ The GEE lane runs the smoke tests against a real Earth Engine session. It is inv
 Marking a new GEE-dependent test
 --------------------------------
 
-Any test that hits real Earth Engine — directly or through a fixture like :code:`gee_dir`, :code:`fake_asset`, :code:`fake_task`, :code:`aoi_gee_view`, or :code:`asset_select` — must carry two decorators:
+Any test that hits real Earth Engine — directly or through a fixture like :code:`gee_dir` or :code:`fake_asset` (see :code:`tests/conftest.py`) — must carry two decorators:
 
 .. code-block:: python
 
@@ -207,7 +207,7 @@ In the files change the version number by running commitizen `bump`:
 
     cz bump
 
-It should modify for you the version number in :code:`pysepal/__init__.py`, :code:`setup.py`, and :code:`.cz.yaml` according to semantic versioning thanks to the conventional commit that we use in the lib.
+It should modify for you the version number in every file listed under :code:`version_files` in the :code:`[tool.commitizen]` table of :code:`pyproject.toml` (:code:`pyproject.toml`, :code:`pysepal/__init__.py`, the plugin manifests and the skills) according to semantic versioning thanks to the conventional commit that we use in the lib.
 
 It will also update the :code:`CHANGELOG.md` file with the latest commits, sorted by categories if you run the following code, using the version bumped in the previous commit.
 
@@ -215,7 +215,7 @@ It will also update the :code:`CHANGELOG.md` file with the latest commits, sorte
 
     As long as https://github.com/commitizen-tools/commitizen/issues/463 remains open, the version names of this repository won't work with the commitizen lib and the changelog won't be updated. As a maintainer you need to clone the project and follow the instruction from https://github.com/commitizen-tools/commitizen/issues/463#issuecomment-1191653690.
 
-Then push the current :code:`main` branch to the :code:`release` branch. You can now create a new tag with your new version number. use the same convention as the one found in :code:`.cz.yaml`: :code:`v_$minor.$major.$patch$prerelease`.
+Then push the current :code:`main` branch to the :code:`release` branch. You can now create a new tag with your new version number. use the :code:`tag_format` of the :code:`[tool.commitizen]` table in :code:`pyproject.toml`: :code:`v$major.$minor.$patch$prerelease`, e.g. :code:`v5.0.0`.
 
 .. warning::
 
@@ -223,7 +223,7 @@ Then push the current :code:`main` branch to the :code:`release` branch. You can
 
 The CI should take everything in control from here and execute the :code:`Upload Python Package` GitHub Action that is publishing the new version on `PyPi <https://pypi.org/project/pysepal/>`_.
 
-Once it's done you need to trigger the rebuild of SEPAL. modify the following `file <https://github.com/openforis/sepal/blob/master/modules/sandbox/docker/script/init_pysepal.sh>`_ with the latest version number and the rebuild will start automatically.
+Apps are not affected by a release: each one pins its own :code:`pysepal`. SEPAL's sandbox also installs a pinned :code:`pysepal` for notebooks opened in JupyterLab, which render widgets with the server's own frontend. Do not move that pin to pysepal 5 until SEPAL's JupyterLab server runs ipyvuetify 3: before that, pysepal 5 widgets do not render there.
 
 ENV for Planet components
 -------------------------
@@ -252,7 +252,7 @@ The current environmental keys and its structure is the following:
 ENV for GEE component
 ---------------------
 
-To test/use the Google EarthEngine components, you need to run the `ìnit__ee`` script.
+The GEE lane (:code:`nox -s test_gee`) needs your own Earth Engine credentials.
 
 In a local development environment you can fully rely on your own GEE account. simply make sure to run at least once the authentication process from a terminal:
 

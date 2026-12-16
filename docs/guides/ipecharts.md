@@ -62,16 +62,18 @@ kernel traffic.
 
 ## Installation
 
+Require `ipecharts>=1.4.2` (see [Responsive charts](#5-responsive-charts) for why).
+
 ### Using pip
 
 ```bash
-pip install ipecharts
+pip install "ipecharts>=1.4.2"
 ```
 
 ### Using conda
 
 ```bash
-conda install -c conda-forge ipecharts
+conda install -c conda-forge "ipecharts>=1.4.2"
 ```
 
 ---
@@ -270,10 +272,9 @@ from ipecharts.option import Option, XAxis, YAxis
 from ipecharts.option.series import Line
 
 
-@solara.component
-def Page():
+def build_option() -> Option:
     line = Line(data=[820, 932, 901, 934, 1290, 1330, 1320], areaStyle={})
-    option = Option(
+    return Option(
         xAxis=XAxis(
             type="category",
             boundaryGap=False,
@@ -283,10 +284,14 @@ def Page():
         series=[line],
     )
 
+
+@solara.component
+def Page():
+    # Build the option widgets once, not on every render
+    option = solara.use_memo(build_option, [])
+
     # Mount the widget in the Solara component tree
     EChartsWidget.element(option=option)
-
-
 ```
 
 ### Example 2: Horizontal Stacked Bar Chart
@@ -402,7 +407,7 @@ option = Option(
 EChartsWidget(option=option)
 ```
 
-### Example 5: Custom Item Colors (from seplanexample.py)
+### Example 5: Custom Item Colors
 
 ```python
 from ipecharts import EChartsWidget
@@ -582,26 +587,25 @@ option = Option(tooltip=tooltip, series=[...])
 
 ### 6. Custom Theme Integration
 
+In a Solara component, read the app theme with `use_theme_dark()` and pass it
+as the chart's `theme`:
+
 ```python
-from pysepal.solara import get_current_theme_state
+import solara
+from ipecharts import EChartsWidget
 
-class EChartsWidget(EChartsWidget):
-    """Extended widget bound to the scope-keyed ThemeState."""
+from pysepal.solara import use_theme_dark
 
-    def __init__(self, theme_state=None, *args, **kwargs):
-        super().__init__(*args, **kwargs)
 
-        self.renderer = "svg"
-        self.theme_state = theme_state or get_current_theme_state()
-        self.theme = "dark" if self.theme_state.dark else "light"
-        self.theme_state.observe(self._on_theme_change, "dark")
-
-    def _on_theme_change(self, change):
-        self.theme = "dark" if change["new"] else "light"
+@solara.component
+def Chart(option):
+    dark = use_theme_dark()
+    EChartsWidget.element(option=option, theme="dark" if dark else "light", renderer="svg")
 ```
 
-> Observing `theme_state.dark` (the resolved boolean) picks up both explicit
-> user toggles and live `prefers-color-scheme` changes in auto mode.
+`use_theme_dark()` follows the resolved theme: the user's toggle, and the
+system's `prefers-color-scheme` in auto mode. It stops observing when the
+component unmounts.
 
 ---
 

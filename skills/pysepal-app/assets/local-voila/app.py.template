@@ -1,14 +1,15 @@
 import solara
 
-from component.model.state_manager import app_state
+from pysepal.solara.components.locale_select import LocaleSelectComponent
+from pysepal.solara.notifications import NotificationProvider
+
+from component.message import messages, msg
 
 
 @solara.component
 def Page():
-    solara.Title("{{app_title}}")
+    solara.Title(msg("app.title"))
+    NotificationProvider()
     with solara.Column(style="padding: 20px; gap: 16px;"):
-        solara.Markdown("# {{app_title}}")
-        solara.Markdown(
-            "Replace this scaffold with local widgets, tiles, and scripts. "
-            "Keep business logic out of notebook cells when a notebook entrypoint is used."
-        )
+        LocaleSelectComponent(locales=messages.available_locales())
+        solara.Markdown(f"# {msg('app.title')}")

@@ -44,16 +44,12 @@ Conceptually:
 
 ## Scope Rules
 
-The isolation boundary is the live app runtime session, not the route.
-Notifications are scoped to the current app runtime in three contexts:
+The isolation boundary is the live app runtime session, not the route. The
+notification bus is keyed by the pysepal runtime session id:
 
-- Solara server apps launched with `solara run`
-- Voila apps launched from a notebook kernel
-- Plain Jupyter Notebook/Lab, scoped to the active notebook kernel
-
-- One browser page connection usually maps to one Solara virtual kernel under `solara run`.
-- Voila and Jupyter scope to the active notebook kernel.
-- The notification bus is keyed by the pysepal runtime session id.
+- Under `solara run`, one browser page connection usually maps to one Solara
+  virtual kernel.
+- Voila and plain Jupyter Notebook/Lab scope to the active notebook kernel.
 - Routes inside the same live page share the same notification history.
 - Separate browser page loads get separate kernels and therefore separate histories.
 
@@ -144,10 +140,6 @@ toast shows at a time, and a tracked task's failure stays in the log. Pass
 `timeout=` to override one toast, or edit `TOAST_TIMEOUT_DEFAULTS` to change a
 type's default.
 
-If no provider is mounted, `use_notifications()` returns a `NoopNotifier`.
-That means toast calls are silently dropped unless the component provides its own
-fallback UX.
-
 ## Tracking Long-Running Tasks
 
 Use `notifications.track(...)` together with `solara.lab.use_task` for
@@ -186,7 +178,7 @@ Use plain toasts when:
 
 ## Recommended Async Pattern
 
-For new GEE-based Solara apps:
+For GEE-based Solara apps:
 
 - use `solara.reactive()` AppState
 - use `solara.lab.use_task(..., prefer_threaded=False)`
@@ -318,10 +310,7 @@ The shell publishes its geometry as CSS custom properties on the page root:
 `--sepal-notification-right-offset` to keep the task pill clear of the right
 panel, `--sepal-notification-pill-display` to hide the pill and the logger on a
 narrow window, and `--sepal-top-reserved` to keep the toasts under its top bar.
-The legend reads the right panel, drawer and bottom variables. The legacy
-`pysepal.sepalwidgets.vue_app.MapApp` publishes only
-`--sepal-notification-right-offset`, `--sepal-right-panel-width`,
-`--sepal-drawer-width` and `--sepal-bottom-reserved`.
+The legend reads the right panel, drawer and bottom variables.
 
 Practical rule:
 
@@ -350,8 +339,7 @@ rather than on whichever list reached it last.
 
 ## Default Scaffold Rule
 
-When building a new pysepal Solara app that has async work or user-visible
-status transitions:
+When a pysepal Solara app has async work or user-visible status transitions:
 
 - mount `NotificationProvider()` once in the app shell
 - use `use_notifications()` inside pages and major tiles

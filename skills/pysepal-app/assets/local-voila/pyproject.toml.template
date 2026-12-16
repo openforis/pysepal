@@ -8,8 +8,9 @@ version = "0.1.0"
 description = "{{project_description}}"
 requires-python = ">=3.12"
 dependencies = [
-    "pysepal",
-    "solara",
+    # pysepal brings solara and ipyvuetify 3; SEPAL's Voila serves the widget
+    # frontend from this environment.
+    "pysepal>=5",
     "voila",
 ]
 

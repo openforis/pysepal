@@ -15,7 +15,8 @@ Example:
         sm.SepalMap(gee=False)
 """
 
-from .aoi_control import *
+from pysepal._removed import removed_name_error
+
 from .draw_control import *
 from .fullscreen_control import *
 from .geojson_utils import *
@@ -31,3 +32,15 @@ from .sepal_map import *
 from .tiling import *
 from .visualization import *
 from .zoom_control import *
+
+# Removed in 5.0 with sepalwidgets, and what replaces them.
+_REMOVED = {
+    "AoiControl": "pysepal.solara.components.aoi.AoiView",
+    "aoi_control": "pysepal.solara.components.aoi.AoiView",
+}
+
+
+def __getattr__(name: str):
+    if name in _REMOVED:
+        raise removed_name_error(__name__, name, _REMOVED[name])
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

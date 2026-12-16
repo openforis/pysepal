@@ -1,39 +1,36 @@
 # Solara GEE Patterns
 
-> New pysepal Solara apps must use `solara.reactive()` AppState state and
-> `solara.lab.use_task` for non-blocking Earth Engine work.
-> Do not scaffold new traitlets `.observe()` or `gee_interface.create_task()`
-> flows for new apps.
+> pysepal Solara apps keep their state in a `solara.reactive()` AppState and run
+> Earth Engine work in `solara.lab.use_task`. Do not use traitlets `.observe()`
+> or `gee_interface.create_task()` in a Solara app.
 
 ## Session-Backed GEE Is the Default
 
-For new Solara apps, the default pysepal setup is:
+For a Solara app, the default pysepal setup is:
 
 1. `@with_sepal_sessions` establishes the session for this runtime.
-2. `SessionManager` creates `EESession(sepal_headers=...)`.
+2. `SessionManager` creates `EESession.from_sepal_headers(...)`.
 3. `SessionManager` wraps that session in `GEEInterface`.
 4. Components retrieve that same session-backed interface with
    `get_current_gee_interface()`.
 
-That means new Solara apps should assume they are using the full async
-`ee-client` path backed by SEPAL headers.
+So a Solara app uses the async `ee-client` path backed by SEPAL headers.
 
-In that mode, `GEEInterface` exposes both sync and async methods, but they do
-not serve the same purpose:
+`GEEInterface` exposes both sync and async methods, but they do not serve the
+same purpose:
 
-- The `*_async` methods are the primary API for new Solara apps.
-- The sync methods (`get_info`, `get_map_id`, `get_assets`, etc.) are bridge
-  methods for blocking or legacy code.
+- The `*_async` methods are the API for Solara apps.
+- The sync methods (`get_info`, `get_map_id`, `get_assets`, etc.) are for
+  notebooks, scripts and other blocking code.
 - `GEEInterface`'s private event loop exists mainly to support those blocking
   sync wrappers and `gee_interface.create_task()`.
 
 There is no separate public "async GEE getter". Use the regular
 `get_current_gee_interface()` and call its `*_async` methods.
 
-## Why `use_task` over `use_thread`
+## Why `use_task`
 
-`solara.use_thread` works well for simple synchronous worker functions, but new
-pysepal GEE apps should prefer `solara.lab.use_task` because it:
+pysepal GEE apps run their work in `solara.lab.use_task` because it:
 
 - Supports `async def` task functions, which matches the session-backed
   `GEEInterface` API.
@@ -44,7 +41,7 @@ pysepal GEE apps should prefer `solara.lab.use_task` because it:
 - Lets you opt out of thread-per-task execution with `prefer_threaded=False`,
   which is the right setting for GEE-bound coroutine tasks.
 
-Use `use_thread` only for genuinely synchronous local work.
+For blocking local work, call `asyncio.to_thread(...)` inside the task.
 
 ## Event Loop Rule for GEE
 
@@ -63,8 +60,7 @@ There are two ways to end up with a second loop:
   directly to `ee-client`, it runs on _whichever loop called it_ — so this is a
   second loop even when every `use_task` in the app sets
   `prefer_threaded=False`. Mixing the two scheduling styles in one app is what
-  breaks, which is why the legacy `sw.TaskButton` must not be combined with
-  `use_task` components.
+  breaks.
 
 Two consequences follow:
 
@@ -74,7 +70,7 @@ Two consequences follow:
   `RuntimeError: ... is bound to a different event loop` or
   `RuntimeError: Non-thread-safe operation invoked on an event loop other than the current one` — which primitive loses the race varies between runs.
 
-**The rule for new Solara GEE apps:**
+**The rule for Solara GEE apps:**
 
 - Use `await gee_interface.*_async(...)` directly for Earth Engine calls.
 - When those calls live inside `solara.lab.use_task`, set
@@ -92,7 +88,7 @@ result = await gee_interface.get_info_async(ee_object)
 async def gee_job(request):
     return await gee_interface.get_info_async(request.ee_object)
 
-# NOT THE DEFAULT FOR NEW SOLARA GEE APPS
+# NOT FOR SOLARA GEE APPS
 result = await asyncio.to_thread(gee_interface.get_info, ee_object)
 ```
 
@@ -100,7 +96,7 @@ result = await asyncio.to_thread(gee_interface.get_info, ee_object)
 
 When a page already retrieved `gee_interface = get_current_gee_interface()`, pass that same object down into `SepalMap` and any GEE-aware child components instead of inventing a parallel `async_gee_interface` path. This keeps one SessionManager-backed interface flowing through the tree.
 
-The standard pattern for new apps is:
+The standard pattern is:
 
 1. Keep request inputs, loading state, error state, result state, and submitted
    background task metadata in an `AppState` singleton built from
@@ -121,19 +117,21 @@ Three rules matter:
   Snapshot inputs first and pass them as task arguments.
 - Pass the shared `gee_interface` to every helper that accepts one. Functions
   like `process_admin(gee_interface=...)` fall back to `GEEInterface()` when
-  no interface is provided, which creates a throwaway instance with its own
-  event loop and daemon thread on every call. This wastes resources and
-  produces spurious "Closing GEEInterface" log spam on cancel/retry cycles.
+  no interface is provided. In a container that raises `SepalSessionError`;
+  elsewhere it builds a throwaway interface, with its own event loop and
+  thread, on every call.
 
 ## Loading, Error, and Result State in AppState
 
-For a scaffolded app, AppState should usually contain at least:
+AppState should usually contain at least:
 
 - The current user inputs.
 - `loading`: `bool`
-- `error_message`: `str | None`
 - `result`: computed direct result or `None`
 - `submitted_task`: background task metadata or `None`
+
+Failures are not AppState: `notifications.track(...)` turns them into error
+toasts. Keep an error in AppState only when the UI must change because of it.
 
 The task itself is not the source of truth for business state. The task is the
 execution engine; AppState is the UI state.
@@ -163,14 +161,14 @@ Use background submission (via `await gee_interface.export_*_async(...)`) when:
 Use `asyncio.to_thread(...)` only when a non-GEE step is actually blocking,
 for example:
 
-- local file I/O through a synchronous library
+- parsing a file already read, with a synchronous library
 - CPU-heavy parsing or preprocessing
-- legacy synchronous APIs that have no async equivalent
+- synchronous APIs that have no async equivalent
 
 ## Minimal Working Example
 
-This example shows the full scaffold pattern in one file. It uses direct async
-GEE calls on the session-backed interface.
+This example shows the whole pattern in one file. It uses direct async GEE
+calls on the session-backed interface.
 
 ```python
 from dataclasses import dataclass
@@ -187,6 +185,7 @@ from pysepal.solara import (
     with_sepal_sessions,
 )
 from pysepal.solara.components.task_button import TaskButtonComponent, use_task_button
+from pysepal.solara.notifications import NotificationProvider, use_notifications
 
 setup_solara_server(extra_asset_locations=[])
 
@@ -201,7 +200,6 @@ class AppState:
         self.asset_id = solara.reactive("USGS/SRTMGL1_003")
         self.scale = solara.reactive(90)
         self.loading = solara.reactive(False)
-        self.error_message = solara.reactive(None)
         self.result = solara.reactive(None)
 
 
@@ -234,6 +232,7 @@ async def run_stats_request(gee_interface, request: StatsRequest) -> dict[str, A
 @solara.component
 def StatsPanel():
     gee_interface = get_current_gee_interface()
+    notifications = use_notifications()
 
     @solara.lab.use_task(
         dependencies=None,
@@ -241,33 +240,20 @@ def StatsPanel():
         prefer_threaded=False,
     )
     async def gee_job(request: StatsRequest) -> dict[str, Any]:
-        return await run_stats_request(gee_interface, request)
+        # track() shows the running task and turns an exception into an error toast
+        with notifications.track("Computing statistics"):
+            return await run_stats_request(gee_interface, request)
 
     def sync_task_state():
         app_state.loading.value = gee_job.pending
 
-        if gee_job.pending or gee_job.cancelled:
-            return
-
-        if gee_job.error:
-            app_state.error_message.value = str(gee_job.exception)
-            app_state.result.value = None
-            return
-
-        if gee_job.finished:
-            app_state.error_message.value = None
+        if gee_job.finished and gee_job.value is not None:
             app_state.result.value = gee_job.value
+            notifications.success("Statistics ready")
 
     solara.use_effect(
         sync_task_state,
-        [
-            gee_job.pending,
-            gee_job.cancelled,
-            gee_job.finished,
-            gee_job.error,
-            gee_job.value,
-            gee_job.exception,
-        ],
+        [gee_job.pending, gee_job.finished, gee_job.value],
     )
 
     def start_run():
@@ -276,7 +262,6 @@ def StatsPanel():
             scale=app_state.scale.value,
         )
         app_state.loading.value = True
-        app_state.error_message.value = None
         app_state.result.value = None
         gee_job(request)
 
@@ -286,20 +271,17 @@ def StatsPanel():
         btn_props = use_task_button(gee_job, on_start=start_run)
         TaskButtonComponent(label="Run", **btn_props, small=True)
 
-        if app_state.loading.value:
-            solara.Info("Running Earth Engine request...")
-            solara.ProgressLinear(value=True)
-
-        if app_state.error_message.value:
-            solara.Error(app_state.error_message.value)
-        elif app_state.result.value is not None:
-            solara.Success(f"Direct result: {app_state.result.value}")
+        if app_state.result.value is not None:
+            with solara.Card("Statistics"):
+                for name, value in app_state.result.value.items():
+                    solara.Text(f"{name}: {value}")
 
 
 @solara.component
 @with_sepal_sessions(module_name="my_solara_app")
 def Page():
     setup_theme_colors()
+    NotificationProvider()
     StatsPanel()
 ```
 
@@ -311,15 +293,20 @@ def Page():
   exact inputs that were visible when the user clicked.
 - The task returns a value. It does not mutate AppState directly.
 - `sync_task_state()` is the only place that copies task state into AppState.
+- `notifications.track(...)` shows the running task and reports a failure as an
+  error toast. The result is content, so the panel renders it; the success
+  toast only says it arrived.
+- `NotificationProvider()` is mounted in `Page`, above `StatsPanel`: a
+  component cannot use the provider it mounts itself.
 - `prefer_threaded=False` is deliberate. For session-backed GEE coroutines, we
   want one stable event loop, not a per-task thread loop.
 
-## Recommended Scaffold Boilerplate
+## Recommended Layout
 
-For new apps, the scaffolder should generate:
+A GEE feature usually has:
 
-- An `AppState` with `loading`, `error_message`, `result`, and any
-  background-submission metadata the workflow needs.
+- An `AppState` with `loading`, `result`, and any background-submission
+  metadata the workflow needs.
 - A request dataclass and, when useful, an outcome dataclass.
 - A `use_task(dependencies=None, raise_error=False, prefer_threaded=False)`
   hook inside the page or main feature component.
@@ -331,27 +318,25 @@ For new apps, the scaffolder should generate:
 ## Blocking I/O in Solara Components
 
 `use_effect` runs synchronously on the render thread. Blocking I/O in a
-`use_effect` freezes the UI. Solara recommends `use_task` or `use_thread`
-for anything over ~100 ms.
+`use_effect` freezes the UI. Use `use_task` for anything over ~100 ms.
 
-For GEE/container apps, user-file I/O is not local filesystem I/O. Always read,
-write, list, and create user files through the session `SepalClient`. Do not
-wrap `Path.open`, `Path.write_text`, `os.listdir`, `os.walk`, `glob`, or
-server-local `gpd.read_file(path)` calls in `asyncio.to_thread()` for user
-workspace data; that only moves an unsafe container-filesystem access off the
-render thread. If a library accepts bytes or a file-like object, first load the
-user's file with `sepal_client.files.read_bytes(...)` and pass an in-memory object. If
-the library only accepts local paths, do not wire that workflow into a
-GEE/container app until there is a remote-aware pysepal adapter for it.
+User files go through `fs = get_current_filesystem()`, never through `Path`,
+`open()`, `os.listdir`, `glob` or a server-local `gpd.read_file(path)`. In a
+container those reach the container's disk, not the user's workspace, and
+wrapping them in `asyncio.to_thread()` does not change that (see "User files"
+in [solara-app-builder.md](./solara-app-builder.md#user-files)).
 
-**For async task functions** that read user files, keep the file access through
-`SepalClient` and move the synchronous HTTP/parsing work off the render thread:
+- If a library accepts bytes or a file-like object, read the file with
+  `await fs.read_bytes_async(path)` and pass an in-memory object.
+- If it only opens local paths, use `async with fs.local_copy_async(path) as local_path:`. A shapefile comes with its sidecar files.
+
+**For async task functions** that read user files:
 
 ```python
 import io
 
-async def load_user_csv(sepal_client, remote_path: str):
-    payload = await asyncio.to_thread(sepal_client.files.read_bytes, remote_path)
+async def load_user_csv(fs, path: str):
+    payload = await fs.read_bytes_async(path)
     return await asyncio.to_thread(pd.read_csv, io.BytesIO(payload))
 ```
 
@@ -359,18 +344,19 @@ async def load_user_csv(sepal_client, remote_path: str):
 with the request inputs as dependencies. In the component body:
 
 ```python
+fs = get_current_filesystem()
 path = remote_path.value
 
 async def _load_columns():
     if not path:
         return []
-    payload = await asyncio.to_thread(sepal_client.files.read_bytes, path)
+    payload = await fs.read_bytes_async(path)
     frame = await asyncio.to_thread(pd.read_csv, io.BytesIO(payload), nrows=0)
     return list(frame.columns)
 
 column_task = solara.lab.use_task(
     _load_columns,
-    dependencies=[sepal_client, path],
+    dependencies=[path],
     raise_error=False,
     prefer_threaded=False,
 )
@@ -380,12 +366,13 @@ loading_columns = column_task.pending
 ```
 
 Bind `column_items` and `loading_columns` directly to the selector. The task reruns
-when the client or path changes, including when the path is cleared; no trigger
-effect or reactive copy of its result is needed. Report errors from an effect
-observing `column_task.exception` through `use_notifications()`.
+when the path changes, including when it is cleared; no trigger effect or
+reactive copy of its result is needed. Do not put `fs` in the dependencies:
+`get_current_filesystem()` returns a new object on every render. Report errors
+from an effect observing `column_task.exception` through `use_notifications()`.
 
 For results published to parent-owned state, use an effect after the task finishes.
-See [Internal task state and result publication](solara-migration.md#internal-task-state-and-result-publication)
+See [Internal task state and result publication](./solara-component-patterns.md#internal-task-state-and-result-publication)
 for cancellation and unmount behavior.
 
 ## AOI Method Restrictions
@@ -443,6 +430,9 @@ separate cancel button below the action button.
 ```python
 from pysepal.solara.components.task_button import TaskButtonComponent, use_task_button
 
+notifications = use_notifications()
+
+# my_async_fn wraps its body in notifications.track(...), which reports failures
 task = solara.lab.use_task(
     my_async_fn, dependencies=None, raise_error=False, prefer_threaded=False,
 )
@@ -456,11 +446,9 @@ def handle_task_state():
     app_state.loading.value = False
     if task.finished and task.value is not None:
         app_state.result.value = task.value
-    elif task.error:
-        app_state.error_message.value = str(task.exception)
     elif task.cancelled:
         if cancel_reason.current == "user":
-            app_state.error_message.value = "Cancelled"
+            notifications.cancel("Cancelled")
         cancel_reason.current = None
 
 solara.use_effect(
@@ -521,18 +509,9 @@ Use it for:
 - blocking reads of packaged app assets or archive libraries that are not user
   workspace files
 - CPU-heavy synchronous transformations
-- legacy sync-only helpers that are unrelated to the session-backed GEE path
+- sync-only helpers that are unrelated to the session-backed GEE path
 - intentionally using the local single-user `GEEInterface` sync bridge outside
   the standard SEPAL-header Solara architecture
-
-## `GEEInterface` Notes
-
-No functional `GEEInterface` changes are required for this pattern.
-
-The existing async API surface is sufficient for new Solara apps. The sync API
-surface remains useful for notebooks, local scripts, and legacy code. The main
-documentation requirement is to describe the intended Solara usage correctly:
-new session-backed apps should be async-first.
 
 ## Notifications for Async Work
 

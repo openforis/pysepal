@@ -15,15 +15,13 @@ the right end. The entries that do not fit go into a menu at the end of the row.
 The panel docks at the bottom of the window, opened by its tab, and the task
 pill and its logger hide.
 
-It is new in pysepal 4.2. It is a plain `@solara.component` built from Solara
-and Vuetify elements. The legacy `pysepal.sepalwidgets.vue_app.MapApp`, a Vue
-template used as `MapApp.element(...)`, still works and has not changed. Use the
-native one in new apps; pysepal 5 keeps only the native one.
+It is a plain `@solara.component` built from Solara and Vuetify 3 elements.
 
 ## Quick start
 
 ```python
 import solara
+from component.message import messages  # the app's catalog(); see translate-app.rst
 
 from pysepal.solara import get_current_theme_state
 from pysepal.solara.components.map_app import MapApp
@@ -79,6 +77,10 @@ def Page():
 | `dialog_width`          | Default width of dialog steps, in the forms of a step's `width`. 800 when it does not read as a size.                |
 | `dialog_fullscreen`     | Show dialog steps full screen.                                                                                       |
 
+A `description`, of the panel or of a section, is optional and shows only when
+set. Add one only when the user needs the text to use the tools; most panels
+need none.
+
 A `content` is an element (`AoiView(...)`), a widget, or a list of them.
 
 The shell owns its state. A parent that passes `current_step`,
@@ -120,8 +122,8 @@ has these attributes, the shell keeps them up to date:
 - `bind_theme_state(theme_state)`: the map's basemap and its controls follow the
   theme.
 
-`SepalMap` has all of these. Build it with `fullscreen=True` so it fills the
-shell. The Leaflet controls move out from under the drawer and the panel.
+`SepalMap` has all of these. The Leaflet controls move out from under the
+drawer and the panel.
 
 ## Theme and language
 
@@ -153,16 +155,16 @@ While a step dialog is open, the shell also puts the class `sepal-modal-open` on
 
 The legend and the notifications use these to stay clear of the panels, so mount
 `NotificationProvider()` and the legend next to the shell and they follow it.
-See `docs/guides/solara-notifications.md` for the notification API.
 
-## Moving from the legacy MapApp
+## Moving from the removed Vue MapApp
 
-| Legacy                                                 | Native                                                              |
-| ------------------------------------------------------ | ------------------------------------------------------------------- |
-| `from pysepal.sepalwidgets.vue_app import MapApp`      | `from pysepal.solara.components.map_app import MapApp`              |
-| `MapApp.element(...)`                                  | `MapApp(...)`, same keyword arguments                               |
-| `model=HasTraits()`                                    | `current_step` / `on_current_step` and `step_open` / `on_step_open` |
-| `theme_toggle=`, `language_selector=`                  | built in; pass `theme_state=` and `locales=`                        |
-| content built as widgets to keep their click handlers  | elements work too, e.g. `solara.Button(..., on_click=...)`          |
-| observing the widget's `right_panel_open`, `step_open` | `on_right_panel_open`, `on_step_open`                               |
-| an `rv.Dialog` in the content needs `eager=True`       | it mounts when it opens; drop `eager=True`                          |
+| pysepal 4 (Vue MapApp)                                                 | pysepal 5                                                           |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `from pysepal.sepalwidgets.vue_app import MapApp`                      | `from pysepal.solara.components.map_app import MapApp`              |
+| `MapApp.element(...)`                                                  | `MapApp(...)`, same keyword arguments but those below               |
+| `model=HasTraits()`                                                    | `current_step` / `on_current_step` and `step_open` / `on_step_open` |
+| `theme_toggle=`, `language_selector=`                                  | built in; pass `theme_state=` and `locales=`                        |
+| `right_panel_width=`                                                   | `width` in `right_panel_config`                                     |
+| reading `right_panel`, `drawer_width`, `window_width`, `window_height` | gone: the Vue widget set them itself; nothing replaces them         |
+| content built as widgets to keep their click handlers                  | elements work too, e.g. `solara.Button(..., on_click=...)`          |
+| observing the widget's `right_panel_open`, `step_open`                 | `on_right_panel_open`, `on_step_open`                               |

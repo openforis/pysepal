@@ -16,8 +16,10 @@ What this one adds is the half the local demo cannot reach:
   that call, so the geometry is built for the user whose connection asked --
   not on whatever credentials the container happens to hold.
 
-SHAPE and POINTS are excluded. They read server-local paths, so the ``pathname``
-a spec persists means nothing to the next user of a shared container -- see
+SHAPE and POINTS are excluded. Under a session they browse the user's own SEPAL
+workspace, and the ``pathname`` a spec persists is a path in it. This demo keeps
+one saved file for every user of the server, so that path would be looked up in
+the next user's workspace, which need not hold it -- see
 ``docs/guides/solara-gee-patterns.md``, "AOI Method Restrictions". That is the
 other thing worth seeing here: which methods survive being written down.
 
@@ -75,8 +77,8 @@ msg = messages.msg
 #: Its own name, so this demo and the local one never restore each other's AOI.
 SAVED_AOI = scratch_root() / "demo_aoi_gee_spec.json"
 
-#: Everything a spec can carry across users. The file methods persist a
-#: server-local pathname, which the next connection cannot resolve.
+#: Everything a spec can carry across users. The file methods persist a path in
+#: the saving user's workspace, which the next user's workspace need not hold.
 METHODS = ["-SHAPE", "-POINTS"]
 
 
@@ -194,14 +196,14 @@ def _AoiGeeShell():
                         on_click=restore,
                         disabled=not has_saved.value,
                         color="primary",
-                        small=True,
+                        size="small",
                         block=True,
                     ),
                     rv.Switch(
                         label=msg("switch.label"),
                         v_model=autoselect.value,
                         on_v_model=autoselect.set,
-                        dense=True,
+                        density="compact",
                         hint=msg("switch.hint"),
                         persistent_hint=True,
                     ),
@@ -220,7 +222,7 @@ def _AoiGeeShell():
                         on_click=save,
                         disabled=spec.value is None,
                         color="primary",
-                        small=True,
+                        size="small",
                         block=True,
                         classes=["mt-2"],
                     ),

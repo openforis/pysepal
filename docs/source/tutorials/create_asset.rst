@@ -15,15 +15,28 @@ As the main goal of this library is to create assets in the the SEPAL framework 
 Create a visualization
 ``````````````````````
 
-To create an :code:`ee.Image` compatible with the visualization tool of SEPAL, add extra-properties to the :code:`ee.Image` using the :code:`set` method:
+To create an :code:`ee.Image` compatible with the visualization tool of SEPAL, add properties to the :code:`ee.Image` with :code:`set_viz_params`. It returns a new image and leaves the original unchanged:
 
 .. code-block:: python
 
-    import ee
+    from pysepal.mapping import set_viz_params
 
-    image # an ee.Image created by previous scripts
+    image = ...  # an ee.Image created by previous scripts
 
-    ee_image.set({
+    image = set_viz_params(
+        image,
+        name="Classification",
+        type="rgb",
+        bands=["red", "blue", "green"],
+        min=0,
+        max=2000,
+    )
+
+It writes the same flat properties you can set by hand with :code:`image.set`:
+
+.. code-block:: python
+
+    image = image.set({
         "visualization_0_name": "Classification",
         "visualization_0_bands": "red,blue,green",
         "visualization_0_type": "rgb",
@@ -31,13 +44,13 @@ To create an :code:`ee.Image` compatible with the visualization tool of SEPAL, a
         "visualization_0_max": "2000"
     })
 
-To create visualization parameter, property have been add as a json dictionary to the image.
+:code:`SepalMap.add_ee_layer` reads these properties when it gets no :code:`vis_params`, and an Earth Engine asset export keeps them.
 
 .. note::
 
-    You can set as many visualization in the dictionary as you want. Each one will be differentiated by it's ID number and interpreted separately by the SEPAL interface.
+    You can set as many visualizations as you want. Each one has its own ID number and SEPAL reads each one separately. With :code:`set_viz_params`, pass a different :code:`index` for each one.
 
-Each key of this dictionary should start with :code:`visualisation_<number>_<keyword>: <value>` with:
+Each key of this dictionary should start with :code:`visualization_<number>_<keyword>: <value>` with:
 
 -   :code:`number`: the visualization ID number
 -   :code:`keyword`: the keyword to specify the visualization property you want to set
@@ -184,7 +197,7 @@ Set EE vector visualization
 
 By default, when adding a vector (ee.Geometry, ee.Feature, ee.FeatureCollection) layer to a :code:`SepalMap` map, it will use pre-defined styles (features without fill color and primary color in the borders), which means, that if no visualization parameters (:code:`vis_params`) are passed, it will use these.
 
-The visualization parameters are added as a second argument in the :code:`SepalMap().add_layer(layer, vis_params)` method, and it is receiving a dictionary. To check the available style parameters, please refer to the `ee.FeatureCollection style <https://developers.google.com/earth-engine/apidocs/ee-featurecollection-style>`_ documentation.
+The visualization parameters are the second argument of :code:`SepalMap().add_ee_layer(ee_object, vis_params)` (also available as :code:`addLayer`), as a dictionary. To check the available style parameters, please refer to the `ee.FeatureCollection style <https://developers.google.com/earth-engine/apidocs/ee-featurecollection-style>`_ documentation.
 
 
 .. note::
@@ -206,5 +219,6 @@ The visualization parameters are added as a second argument in the :code:`SepalM
         )
     )
 
-    map_ = sm.SepalMap()
-    map_.addLayer(geometry, {"color": "red", "fillColor": None})
+    # in a Solara app, gee_interface = get_current_gee_interface()
+    map_ = sm.SepalMap(gee_interface=gee_interface)
+    map_.add_ee_layer(geometry, {"color": "red", "fillColor": None})

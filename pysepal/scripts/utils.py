@@ -17,7 +17,8 @@ import tomli
 from anyascii import anyascii
 from deprecated.sphinx import deprecated, versionadded
 
-import pysepal
+from pysepal._removed import removed_name_error
+from pysepal._sepal_widget import SepalWidget
 
 # check_input takes a `msg` parameter, which shadows the lookup.
 from pysepal.message import msg as _msg
@@ -38,7 +39,7 @@ def hide_component(widget: v.VuetifyWidget) -> v.VuetifyWidget:
     Returns:
         the widget
     """
-    if isinstance(widget, pysepal.sepalwidgets.sepalwidget.SepalWidget):
+    if isinstance(widget, SepalWidget):
         widget.hide()
 
     elif "d-none" not in str(widget.class_):
@@ -56,7 +57,7 @@ def show_component(widget: v.VuetifyWidget) -> v.VuetifyWidget:
     Returns:
         the widget
     """
-    if isinstance(widget, pysepal.sepalwidgets.sepalwidget.SepalWidget):
+    if isinstance(widget, SepalWidget):
         widget.show()
 
     elif "d-none" in str(widget.class_):
@@ -208,9 +209,10 @@ def next_string(string: str) -> str:
 
 @versionadded(version="2.7.1")
 def set_type(color: str) -> str:
-    r"""Return a pre-defined material colors based on the requested type\_ parameter.
+    """Return the colour if it is one of pysepal's, else "info" with a warning.
 
-    If the parameter is not a predefined color, fallback to "info" and will raise a warning. the colors can only be selected from ["primary", "secondary", "accent", "error", "info", "success", "warning", "anchor"].
+    The names are those of :data:`pysepal.frontend.styles.TYPES`, hyphenated as
+    a ``color`` prop takes them (``"primary-contrast"``).
 
     Args:
         color: the requested color
@@ -419,8 +421,19 @@ def get_changelog(repo_folder: Pathlike = Path.cwd()) -> str:
 #
 
 # fmt: off
-catch_errors = deprecated(version='3.0', reason="use pysepal.scripts.decorator.catch_errors instead")(sd.catch_errors)
 need_ee = deprecated(version='3.0', reason="use pysepal.scripts.decorator.need_ee instead")(sd.need_ee)
-loading_button = deprecated(version='3.0', reason="use pysepal.scripts.decorator.need_ee instead")(sd.loading_button)
 switch = deprecated(version='3.0', reason="use pysepal.scripts.decorator.switch instead")(sd.switch)
 # fmt: on
+
+
+# Removed in 5.0 with sepalwidgets, and what replaces them.
+_REMOVED = {
+    "catch_errors": "a try/except that reports through pysepal.solara.notifications",
+    "loading_button": "pysepal.solara.components.task_button.TaskButtonComponent",
+}
+
+
+def __getattr__(name: str):
+    if name in _REMOVED:
+        raise removed_name_error(__name__, name, _REMOVED[name])
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

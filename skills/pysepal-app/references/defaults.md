@@ -1,6 +1,6 @@
 # Pysepal App Defaults
 
-These defaults were recovered from the saved pysepal design session and should be treated as the current baseline unless the user explicitly overrides them.
+These are the defaults for a new app unless the user explicitly overrides them.
 
 ## Agreed Defaults
 
@@ -49,8 +49,12 @@ Default output set:
 
 Auth expectations:
 
-- work with SEPAL header/env auth when available
-- work with local `earthengine authenticate` credentials when developing outside SEPAL
+- in production the session comes from the SEPAL headers only; a container never
+  falls back to other credentials
+- for local development, arm `PYSEPAL_DEV_AUTH=1` (a SEPAL login, with
+  `SepalClient`) or `PYSEPAL_LOCAL_EE=1` (your own Earth Engine credentials, no
+  `SepalClient`); see "Where credentials come from" in
+  `docs/guides/solara-app-builder.md`
 
 GEE execution expectations:
 
@@ -61,13 +65,13 @@ GEE execution expectations:
 
 User file expectations:
 
-- use `get_current_sepal_client()` / `SepalClient` for all user-file reads,
-  writes, directory creation, and listing
+- read, write, list and create user files through `get_current_filesystem()`;
+  outputs go under `fs.mkdir("module_results/<module_name>")`
 - never write user data to the container filesystem
-- do not scaffold `Path`, `os`, `shutil`, `glob`, `open()`, or similar
-  filesystem access for user workspace data in GEE/container apps
-- keep the same `SepalClient` code path in local development and SEPAL
-  deployment; do not branch to local filesystem writes
+- do not scaffold `Path`, `os`, `shutil`, `glob`, `open()` or `SepalClient.files`
+  for user files
+- keep one `fs` code path in local development and SEPAL deployment; do not
+  branch to local filesystem writes
 
 ## Local / Voila App Files
 
@@ -80,16 +84,20 @@ Default output set:
 
 Local apps still use:
 
-- pysepal Solara components
+- pysepal Solara components, never `pysepal.sepalwidgets`
 - `solara.reactive()` AppState
 - pyproject-managed Python dependencies
 - pre-commit tooling
 - `catalog()`/`msg()` i18n structure
 
+pysepal 5 needs ipyvuetify 3. A Voila app in SEPAL's app catalog brings its own
+widget frontend: SEPAL's Voila loads the extensions from the app's environment.
+
 ## Dependency Defaults
 
-`pyproject.toml` owns Python dependencies. The GEE/container template
-requires `pysepal>=4.2`, the first release with the native `MapApp`.
+`pyproject.toml` owns Python dependencies. Both templates require
+`pysepal>=5` (Vuetify 3 only). Do not pin what pysepal already brings, such as
+`ee-client`, `ipyvuetify` or `solara`: pysepal sets their floors.
 
 `sepal_environment.yml` owns conda-level or compiled dependencies and installs the local project with:
 
@@ -99,12 +107,3 @@ dependencies:
   - pip:
       - -e .
 ```
-
-## Repo-Local Draft Target
-
-The first draft of the skill should live in:
-
-- `skills/pysepal-app/SKILL.md`
-- `skills/pysepal-app/agents/openai.yaml`
-
-Install or copy it into a user-specific skill directory only after the repo-local version is reviewed.

@@ -19,10 +19,6 @@
   box-shadow: none !important;
 }
 
-.v-alert__wrapper .progress {
-  background-color: transparent;
-}
-
 /* Solara's Markdown carries JupyterLab's `jp-RenderedHTMLCommon` class, whose
  * color is the page-wide `--jp-content-font-color1`, not the color of its
  * container. Under Voila that var comes from the light JupyterLab theme (dark
@@ -36,8 +32,12 @@
 
 /* Inline code in Markdown. Solara's style.css strips it (`unset !important`)
  * and Voila paints it from the always-light JupyterLab theme; a tint of the
- * text colour follows pysepal's theme in both. */
-.v-application .solara-markdown.jp-RenderedHTMLCommon :not(pre) > code {
+ * text colour follows pysepal's theme in both. Voila has no `.v-application`
+ * around a widget, only ipyvuetify's `.vuetify-styles`. */
+:is(.v-application, .vuetify-styles)
+  .solara-markdown.jp-RenderedHTMLCommon
+  :not(pre)
+  > code {
   color: inherit !important;
   background-color: color-mix(
     in srgb,
@@ -54,24 +54,20 @@
 /*  ---------------------------------------------------------------------------
  *  LAYERING CONTRACT
  *
- *  Everything pysepal floats over the page lives BELOW vuetify's modal
- *  baseline (~200). That is deliberate: vuetify computes a dialog's z-index at
- *  runtime (the `stackable` mixin reads computed z-indexes off the DOM), so any
- *  app layer that outranks it has to be beaten with `!important` -- which
- *  desynchronises that bookkeeping and silently breaks click-outside-to-close.
- *  Keeping our layers underneath means vuetify's scrim covers the map on its
- *  own, dialogs stack natively, and the scrim dims the legend and logger for
- *  free.
+ *  Everything pysepal floats over the page lives BELOW vuetify's overlays.
+ *  That is deliberate: vuetify gives each overlay (menu, dialog and its scrim)
+ *  its z-index at runtime, from 2000 and stacked by opening order, so pinning
+ *  one from CSS to beat an app layer overrides that stacking. Keeping our layers
+ *  underneath means vuetify's scrim covers the map on its own, dialogs stack
+ *  natively, and the scrim dims the legend and logger for free.
  *
- *      100  fullscreen map
- *      110  app bar
- *      150  map legend
- *      160  MapApp side panels
- *      170  task pill / logger
- *      172  FileInput's menu (its floor; a dialog lifts it)
- *      ~201 vuetify scrim          <-- do not pin these two from CSS
- *      ~202 vuetify dialog
- *      9999 toast stack            <-- intentionally above modals
+ *      100   fullscreen map
+ *      110   app bar
+ *      150   map legend
+ *      160   MapApp side panels
+ *      170   task pill / logger
+ *      ~2000 vuetify overlays      <-- do not pin these from CSS
+ *      9999  toast stack           <-- intentionally above modals
  *
  *  Add new floating chrome below 200. If something must sit above a modal,
  *  say why, as the toast stack does. Enforced by
@@ -83,10 +79,9 @@ header.v-app-bar {
   z-index: 110 !important;
 }
 
-/* set the menu_content on top of the map when it's set to fullscreen.
- * NOTE: the z-index that lifts selects above the map is deliberately Voila-only
- * (it lives in frontend/css/custom.css); Solara handles that stacking itself. */
-.v-menu__content {
+/* vuetify caps a menu to the room beside its activator; a fullscreen menu card
+ * (MenuControl) keeps its own width */
+.v-menu > .v-overlay__content {
   max-width: 100% !important;
 }
 
@@ -118,33 +113,34 @@ header.v-app-bar {
   border: none !important;
 }
 
-/* extra css rules to make the messages disappear beneath the SimpleSlider */
+/* rows tighter than vuetify's compact ones, to fit the layer control */
+.v-no-border.v-table--density-compact {
+  --v-table-row-height: 32px;
+  --v-table-header-height: 32px;
+}
+
+/* hide the messages beneath the sliders of the layer control */
 .v-no-messages .v-messages {
   display: none;
 }
 
-.v-no-messages .v-input__slot {
-  margin-bottom: 0;
-}
-
-/* Vuetify's 8px drops a 24px icon 2px below the underline; 2px centres it. */
-.v-text-field.v-input--dense:not(.v-text-field--enclosed):not(.v-text-field--full-width)
-  .v-input__prepend-inner
-  .v-input__icon
-  > .v-icon,
-.v-text-field.v-input--dense:not(.v-text-field--enclosed):not(.v-text-field--full-width)
-  .v-input__append-inner
-  .v-input__icon
-  > .v-icon {
-  margin-top: 2px;
+.v-no-messages .v-input__details {
+  display: none;
 }
 
 /* specific css for the btn placed on maps */
-.v-btn.v-size--default.v-map-btn:not(.v-btn--round) {
+.v-btn.v-btn--size-default.v-map-btn:not(.v-btn--icon) {
   padding: 0px;
   min-width: 0px;
   width: 30px;
   height: 30px;
+}
+
+/* A map control renders without its own app wrapper, so the outlined
+ * button would have no background; give it the theme's background. */
+.leaflet-widgetcontrol .v-btn.v-map-btn.v-btn--variant-outlined {
+  background-color: rgb(var(--v-theme-background));
+  color: rgb(var(--v-theme-on-background));
 }
 
 /* add specific css for the zoom btn of the map */
@@ -193,19 +189,19 @@ header.v-app-bar {
 
 /* To make it work in solara */
 
-.v-content .v-content {
+.v-main .v-main {
   padding: 0px !important;
 }
 
-.theme--dark.v-navigation-drawer {
+.v-theme--dark.v-navigation-drawer {
   background-color: #1a1a1a !important;
 }
 
-.theme--dark .solara-content-main {
+.v-theme--dark .solara-content-main {
   background-color: #121212 !important;
 }
 
-.leaflet-control-container .v-application--wrap {
+.leaflet-control-container .v-application__wrap {
   min-height: revert !important;
 }
 
@@ -229,23 +225,23 @@ header.v-app-bar {
   z-index: 201 !important;
 }
 
-.theme--light .v-toolbar {
+.v-theme--light .v-toolbar {
   background-color: #2196f3 !important;
   border-color: #2196f3 !important;
 }
 
-header.theme--light.v-app-bar .v-btn.v-btn--icon {
+header.v-theme--light.v-app-bar .v-btn.v-btn--icon {
   color: white !important;
 }
 
-header.theme--light.v-app-bar.v-toolbar.v-sheet {
+header.v-theme--light.v-app-bar.v-toolbar {
   color: white !important;
 }
 
 /* Apply filter to FAO GAUL WMS tiles in dark theme for better visibility
  * FAO's WMS uses dark borders which are hard to see on dark basemaps.
  * This inverts colors and enhances contrast for better visibility. */
-.theme--dark .leaflet-tile-pane img[src*="gaul/wms"] {
+.v-theme--dark .leaflet-tile-pane img[src*="gaul/wms"] {
   filter: invert(1) hue-rotate(180deg) brightness(1.3) contrast(1.5);
 }
 
@@ -260,14 +256,11 @@ header.theme--light.v-app-bar.v-toolbar.v-sheet {
 /* Theme-aware Leaflet-Geoman toolbar styling.
  * Geoman ships with light-leaning defaults, so mirror pysepal's active
  * light/dark theme on the map itself and style the toolbar against that. */
-.theme--dark .leaflet-container,
 .pysepal-map-theme-dark .leaflet-container,
-.theme--light .leaflet-container,
 .pysepal-map-theme-light .leaflet-container {
   --pysepal-geoman-shadow: 0 10px 24px rgba(0, 0, 0, 0.18);
 }
 
-.theme--dark .leaflet-container,
 .pysepal-map-theme-dark .leaflet-container {
   --pysepal-geoman-toolbar-bg: rgba(26, 26, 26, 0.96);
   --pysepal-geoman-toolbar-border: rgba(93, 118, 171, 0.45);
@@ -278,7 +271,6 @@ header.theme--light.v-app-bar.v-toolbar.v-sheet {
   --pysepal-geoman-toolbar-text-muted: rgba(243, 243, 243, 0.78);
 }
 
-.theme--light .leaflet-container,
 .pysepal-map-theme-light .leaflet-container {
   --pysepal-geoman-toolbar-bg: rgba(255, 255, 255, 0.96);
   --pysepal-geoman-toolbar-border: rgba(33, 153, 196, 0.3);
@@ -346,7 +338,6 @@ header.theme--light.v-app-bar.v-toolbar.v-sheet {
   filter: none;
 }
 
-.theme--dark .leaflet-container .leaflet-pm-toolbar .control-icon,
 .pysepal-map-theme-dark .leaflet-container .leaflet-pm-toolbar .control-icon {
   filter: brightness(0) invert(1);
 }
@@ -385,10 +376,6 @@ header.theme--light.v-app-bar.v-toolbar.v-sheet {
   color: #a63228;
 }
 
-.theme--dark
-  .leaflet-container
-  .leaflet-pm-toolbar
-  .leaflet-pm-action.action-cancel,
 .pysepal-map-theme-dark
   .leaflet-container
   .leaflet-pm-toolbar
@@ -410,5 +397,36 @@ header.theme--light.v-app-bar.v-toolbar.v-sheet {
  * the user can still reach it. `.pill-log` is `v-if`-ed out of the DOM while
  * the logger is closed, which makes its presence the signal. */
 body:has(.pill-log) .sepal-legend__body {
+  display: none;
+}
+
+/* Vuetify sets `html { box-sizing: border-box }` and lets every element inherit
+ * it. ipyvuetify scopes that rule to `:where(.vuetify-styles) html`, which never
+ * matches, so components inherit the page's box-sizing instead: border-box
+ * under Solara, content-box under Voila, where borders and paddings then
+ * overflow (a 4px horizontal scrollbar on every select menu). Start each
+ * scope root at border-box. */
+.vuetify-styles {
+  box-sizing: border-box;
+}
+
+/* Vuetify 3 keeps a disabled button's colour class (`bg-primary`, which is
+ * !important) and only washes it out with the overlay. Grey it as Vuetify 2
+ * did. */
+.v-btn.v-btn--disabled.v-btn--variant-elevated,
+.v-btn.v-btn--disabled.v-btn--variant-flat {
+  background-color: rgba(var(--v-theme-on-surface), 0.12) !important;
+  color: rgba(var(--v-theme-on-surface), 0.26) !important;
+}
+
+.v-btn.v-btn--disabled.v-btn--variant-elevated > .v-btn__overlay,
+.v-btn.v-btn--disabled.v-btn--variant-flat > .v-btn__overlay {
+  opacity: 0;
+}
+
+/* ipyvue always gives a component a default slot, and Vuetify 3's VDivider
+ * treats any slot as a label: it draws two halves around an empty, padded box.
+ * Drop the box when it holds nothing, so a plain divider is one line. */
+.v-divider__content:empty {
   display: none;
 }

@@ -12,11 +12,9 @@ Nothing here is session-aware, so nothing that *executes* belongs here.
 spend a quota and touch private data. They go through the connection's own
 session: ``get_current_gee_interface()`` and the ``GEEInterface`` methods.
 
-4.0 removed the asset and task helpers this module used to carry. They ran
-against the global ``ee``, which in an app-launcher container is the platform
-service account, so they answered for the wrong identity without erroring --
-and one of them deleted. ``docs/guides/migration-v4.md`` names the replacement
-for each.
+It has no asset or task helpers: run against the global ``ee``, which in an
+app-launcher container is the platform service account, they would answer for
+the wrong identity without erroring. The ``GEEInterface`` methods do that work.
 
 ``init_ee`` is the gap that remains: it accepts the service-account key the
 session layer refuses two layers up, which ``pysepal/solara/_topology.py``

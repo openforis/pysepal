@@ -194,7 +194,7 @@ def test_the_gee_aoi_demo_offers_what_a_spec_can_carry():
     """Its point is which methods survive being written down and read back.
 
     ASSET and DRAW are what the local demo cannot reach; SHAPE and POINTS persist
-    a server-local pathname, which the next connection cannot resolve.
+    a path in the saving user's workspace, which the next user's need not hold.
     """
     import importlib.util
 

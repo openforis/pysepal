@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Discover the live pysepal Solara component surface.
+"""Discover the live pysepal surface an app builds on.
 
-This script is intentionally lightweight so a skill can run it before
-scaffolding and avoid hallucinating components that do not exist.
+It lists the exports of pysepal's public packages (sessions, notifications,
+translations, the map) and every module under ``pysepal/solara/components``.
+It reads the source without importing it, so a skill can run it before
+scaffolding and avoid inventing names that do not exist.
 """
 
 from __future__ import annotations
@@ -58,13 +60,55 @@ def _read_exports(module: ast.Module) -> list[str]:
     return exports
 
 
-def _iter_python_files(components_dir: Path, include_legacy: bool) -> Iterable[Path]:
+# Packages an app imports from directly, besides the components.
+PUBLIC_PACKAGES = (
+    "pysepal/solara/__init__.py",
+    "pysepal/solara/notifications/__init__.py",
+    "pysepal/i18n/__init__.py",
+    "pysepal/mapping/__init__.py",
+)
+
+
+def _iter_python_files(components_dir: Path) -> Iterable[Path]:
     for path in sorted(components_dir.rglob("*.py")):
         if "__pycache__" in path.parts:
             continue
-        if not include_legacy and "legacy" in path.parts:
-            continue
         yield path
+
+
+def _public_names(module: ast.Module) -> list[str]:
+    """The names ``from module import *`` gives: ``__all__``, else the public definitions."""
+    exports = _read_exports(module)
+    if exports:
+        return exports
+    return [
+        node.name
+        for node in module.body
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+        and not node.name.startswith("_")
+    ]
+
+
+def inspect_package(path: Path, repo_root: Path) -> ModuleInfo:
+    """Return a package's exports: its ``__all__``, else what its star imports bring."""
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    exports = _read_exports(tree)
+    if not exports:
+        for node in tree.body:
+            is_star = isinstance(node, ast.ImportFrom) and any(a.name == "*" for a in node.names)
+            if is_star and node.level == 1 and node.module:
+                source = path.parent / f"{node.module.replace('.', '/')}.py"
+                if source.exists():
+                    exports.extend(_public_names(ast.parse(source.read_text(encoding="utf-8"))))
+    module = path.parent.relative_to(repo_root).as_posix().replace("/", ".")
+    return ModuleInfo(
+        module=module,
+        path=str(path.relative_to(repo_root)),
+        exports=exports,
+        solara_components=[],
+        helpers=[],
+        classes=[],
+    )
 
 
 def inspect_module(path: Path, repo_root: Path) -> ModuleInfo:
@@ -133,7 +177,7 @@ def installed_package_root() -> Path:
 def render_markdown(modules: list[ModuleInfo], repo_root: Path) -> str:
     """Render the discovered modules as a Markdown summary."""
     lines = [
-        "# Pysepal Solara Surface",
+        "# Pysepal Surface",
         "",
         f"Repo root: `{repo_root}`",
         "",
@@ -143,7 +187,7 @@ def render_markdown(modules: list[ModuleInfo], repo_root: Path) -> str:
         lines.append("")
         lines.append(f"- Path: `{module.path}`")
         if module.exports:
-            lines.append(f"- __all__: {', '.join(f'`{name}`' for name in module.exports)}")
+            lines.append(f"- Exports: {', '.join(f'`{name}`' for name in module.exports)}")
         if module.solara_components:
             joined = ", ".join(
                 f"`{item.name}`{' async' if item.is_async else ''}"
@@ -169,14 +213,17 @@ def main() -> None:
         help="Path inside a pysepal checkout. Default: the pysepal installed in this environment.",
     )
     parser.add_argument("--format", choices=["markdown", "json"], default="markdown")
-    parser.add_argument("--include-legacy", action="store_true")
     args = parser.parse_args()
 
     repo_root = find_repo_root(Path(args.repo_root)) if args.repo_root else installed_package_root()
+    packages = [
+        inspect_package(repo_root / name, repo_root)
+        for name in PUBLIC_PACKAGES
+        if (repo_root / name).exists()
+    ]
     components_dir = repo_root / "pysepal" / "solara" / "components"
-    modules = [
-        inspect_module(path, repo_root)
-        for path in _iter_python_files(components_dir, include_legacy=args.include_legacy)
+    modules = packages + [
+        inspect_module(path, repo_root) for path in _iter_python_files(components_dir)
     ]
 
     if args.format == "json":
